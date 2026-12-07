@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>لوحة تحكم منيو المطاعم الاحترافية | BederPOS Smart Menu</title>
+  
+  <!-- خطوط عربية Google Fonts (Cairo & Tajawal) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+  
+  <!-- أيقونات FontAwesome 6 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  
+  <!-- تنسيقات لوحة التحكم -->
+  <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+
+  <!-- شريط التنقل العلوي (Topbar) -->
+  <header class="admin-topbar">
+    <div class="topbar-brand">
+      <button type="button" class="mobile-nav-toggle" id="mobileNavToggle" aria-label="فتح القائمة">
+        <i class="fa-solid fa-bars"></i>
+      </button>
+      <div class="brand-logo-badge" id="topbarLogoBadge">
+        👑
+      </div>
+      <div class="brand-text">
+        <h1 id="topbarRestaurantName">لوحة تحكم المنيو</h1>
+        <span>منظومة BederPOS لإدارة قوائم الطعام الذكية ⚡</span>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="status-chip" id="storageStatusChip">
+        <span class="dot"></span> جاري الفحص...
+      </div>
+
+      <a href="index.html" target="_blank" class="btn-admin btn-secondary" title="معاينة المنيو في نافذة جديدة">
+        <i class="fa-solid fa-arrow-up-right-from-square"></i>
+        <span>معاينة المنيو</span>
+      </a>
+
+      <button type="button" class="btn-admin btn-success" onclick="saveAllChangesLive()" title="حفظ التعديلات وتطبيقها فوراً (اختصار: F1)">
+        <i class="fa-solid fa-floppy-disk"></i>
+        <span>حفظ التعديلات</span>
+        <kbd class="kbd-badge">F1</kbd>
+      </button>
+
+      <button type="button" class="btn-admin btn-primary" onclick="downloadConfigFile()" title="تنزيل ملف config.js لرفعه على GitHub">
+        <i class="fa-solid fa-download"></i>
+        <span>تصدير config.js</span>
+      </button>
+
+      <button type="button" class="btn-admin btn-outline-danger" onclick="resetMenuEntirely()" title="تصفير وتفريغ المنيو بالكامل للبدء من جديد">
+        <i class="fa-solid fa-trash-can"></i>
+        <span>تصفير المنيو</span>
+      </button>
+
+      <button type="button" class="btn-admin btn-secondary" onclick="resetToDefaultConfig()" title="استعادة الإعدادات الافتراضية">
+        <i class="fa-solid fa-rotate-left"></i>
+        <span>استعادة الافتراضي</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- غلاف التخطيط (Dashboard Shell) -->
+  <div class="admin-shell">
+    
+    <!-- القائمة الجانبية (Sidebar) -->
+    <aside class="admin-sidebar" id="adminSidebar">
+      <ul class="sidebar-menu">
+        <li>
+          <button type="button" class="nav-item-btn active" data-tab="general">
+            <i class="fa-solid fa-sliders"></i>
+            <span>البيانات العامة</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-item-btn" data-tab="categories">
+            <i class="fa-solid fa-layer-group"></i>
+            <span>إدارة الأقسام</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-item-btn" data-tab="items">
+            <i class="fa-solid fa-burger"></i>
+            <span>إدارة الأصناف والوجبات</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-item-btn" data-tab="excel">
+            <i class="fa-solid fa-file-excel"></i>
+            <span>استيراد وتصدير Excel</span>
+            <span class="sidebar-badge" style="background:rgba(16,185,129,0.2); color:#34d399;">XLSX</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-item-btn" data-tab="theme">
+            <i class="fa-solid fa-palette"></i>
+            <span>المظهر والتصميم</span>
+            <span class="sidebar-badge" style="background:rgba(139,92,246,0.2); color:#a78bfa;">12 ثيم</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-item-btn" data-tab="backup">
+            <i class="fa-solid fa-shield-halved"></i>
+            <span>مركز النسخ الاحتياطي</span>
+            <span class="sidebar-badge" style="background:rgba(59,130,246,0.2); color:#60a5fa;">أمان</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-item-btn" data-tab="gallery">
+            <i class="fa-solid fa-photo-film"></i>
+            <span>أرشيف ومكتبة الصور</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-item-btn" data-tab="export">
+            <i class="fa-solid fa-cloud-arrow-up"></i>
+            <span>النشر وتصدير الكود</span>
+          </button>
+        </li>
+      </ul>
+
+      <div class="sidebar-footer">
+        <a href="index.html" class="btn-admin btn-secondary" style="width:100%; justify-content:center;">
+          <i class="fa-solid fa-store"></i>
+          <span>الرجوع للمنيو الرئيسي</span>
+        </a>
+        <div style="text-align:center; font-size:0.75rem; color:var(--text-muted); margin-top:0.35rem;">
+          BederPOS Smart Menu v2.5 ⚡
+        </div>
+      </div>
+    </aside>
+
+    <!-- منطقة المحتوى الرئيسية (Main Content Area) -->
+    <main class="admin-main">
+
+      <!-- ====================================================================
+           1. تبويب البيانات العامة (General Tab)
+           ==================================================================== -->
+      <section class="tab-pane active" id="tab-general">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <h2><i class="fa-solid fa-sliders"></i> البيانات العامة وهوية المطعم</h2>
+            <p>تعديل اسم المطعم، الشعار، العملة، أرقام الواتساب والتواصل ومواعيد العمل الرسمية.</p>
+          </div>
+          <button type="button" class="btn-admin btn-success" onclick="saveAllChangesLive()">
+            <i class="fa-solid fa-check"></i> حفظ البيانات
+          </button>
+        </div>
+
+        <!-- الهوية والاسم -->
+        <div class="admin-card">
+          <h3 class="card-title"><i class="fa-solid fa-store"></i> هوية واسم المطعم</h3>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">اسم المطعم بالعربية <small>(إلزامي)</small>:</label>
+              <input type="text" id="genNameAr" class="form-control" placeholder="مثال: زنجر كينج">
+            </div>
+            <div class="form-group">
+              <label class="form-label">اسم المطعم بالإنجليزية:</label>
+              <input type="text" id="genNameEn" class="form-control" placeholder="مثال: Zinger King">
+            </div>
+            <div class="form-group full-width">
+              <label class="form-label">الشعار والوصف التسويقي المختصر (Tagline):</label>
+              <input type="text" id="genTagline" class="form-control" placeholder="مثال: ZINGER KING • أصل القرمشة والزنجر 👑">
+            </div>
+            <div class="form-group full-width">
+              <label class="form-label">نبذة عن المطعم (تظهر في الفوتر):</label>
+              <textarea id="genDescription" class="form-control" placeholder="اكتب نبذة ترحيبية بالعملاء تصف جودة الأطعمة وخدمة التوصيل..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- الشعار / اللوجو -->
+        <div class="admin-card">
+          <h3 class="card-title"><i class="fa-solid fa-image"></i> شعار / لوجو المطعم</h3>
+          <div class="form-grid-2" style="align-items: center;">
+            <div class="form-group">
+              <label class="form-label">نوع الشعار:</label>
+              <select id="genLogoType" class="form-control">
+                <option value="image">صورة (رابط ويب أو مرفوعة من الكمبيوتر)</option>
+                <option value="svg">أيقونة تاج ذهبية SVG متوهجة</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">رابط أو مسار صورة الشعار:</label>
+              <div style="display:flex; gap:0.5rem;">
+                <input type="text" id="genLogoUrl" class="form-control" placeholder="رابط صورة مباشر أو ارفع من الكمبيوتر">
+                <input type="file" id="logoUploadInput" accept="image/*" style="display:none;" onchange="if(this.files[0]) compressAndUploadImage(this.files[0], 'genLogoUrl')">
+                <button type="button" class="btn-admin btn-secondary" onclick="document.getElementById('logoUploadInput').click()" title="رفع من الكمبيوتر">
+                  <i class="fa-solid fa-upload"></i>
+                </button>
+                <button type="button" class="btn-admin btn-secondary" onclick="openImageGalleryModal('genLogoUrl')" title="اختر من الأرشيف">
+                  <i class="fa-solid fa-photo-film"></i>
+                </button>
+              </div>
+            </div>
+            <div class="form-group full-width" style="display: flex; align-items: center; gap: 1rem;">
+              <span class="form-label">معاينة الشعار:</span>
+              <div id="genLogoPreviewBox" style="width: 58px; height: 58px; border-radius: var(--radius-md); background: linear-gradient(135deg, var(--primary), var(--secondary)); display: flex; align-items: center; justify-content: center; color: #fff; box-shadow: var(--shadow-sm); overflow: hidden;">
+                👑
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- العملة وشريط الإعلانات -->
+        <div class="admin-card">
+          <h3 class="card-title"><i class="fa-solid fa-coins"></i> العملة وشريط الإعلانات العلوية</h3>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">رمز العملة المختصر:</label>
+              <input type="text" id="genCurrency" class="form-control" placeholder="مثال: ج.م أو ر.س أو $">
+            </div>
+            <div class="form-group">
+              <label class="form-label">اسم العملة بالكامل:</label>
+              <input type="text" id="genCurrencyFull" class="form-control" placeholder="مثال: جنيه مصري أو ريال سعودي">
+            </div>
+            <div class="form-group full-width" style="margin-top: 0.5rem;">
+              <label class="switch-label">
+                <input type="checkbox" id="genAnnEnabled" class="switch-input" checked>
+                <span class="switch-slider"></span>
+                <span style="font-size:0.9rem; font-weight:700;">تفعيل شريط الإعلانات وحالة المطعم في أعلى المنيو</span>
+              </label>
+            </div>
+            <div class="form-group">
+              <label class="form-label">نص الإعلان عند فتح المطعم:</label>
+              <input type="text" id="genAnnOpen" class="form-control" placeholder="المطعم مفتوح الآن لاستقبال طلباتكم 🟢">
+            </div>
+            <div class="form-group">
+              <label class="form-label">نص الإعلان عند إغلاق المطعم:</label>
+              <input type="text" id="genAnnClosed" class="form-control" placeholder="المطعم مغلق الآن 🔴 (نستقبلكم يومياً من 11 ص إلى 3 ص)">
+            </div>
+          </div>
+        </div>
+
+        <!-- مواعيد وساعات العمل -->
+        <div class="admin-card">
+          <h3 class="card-title"><i class="fa-regular fa-clock"></i> مواعيد وساعات العمل الرسمية</h3>
+          <div class="form-grid-3">
+            <div class="form-group full-width">
+              <label class="form-label">نص المواعيد المعروض للعملاء:</label>
+              <input type="text" id="genScheduleDisplay" class="form-control" placeholder="مثال: يومياً من 11:00 ص حتى 3:00 ص">
+            </div>
+            <div class="form-group">
+              <label class="form-label">ساعة الفتح (نظام 24 ساعة):</label>
+              <input type="number" id="genScheduleOpen" class="form-control" min="0" max="23" value="11">
+              <small style="color:var(--text-muted); font-size:0.75rem;">11 تعني 11:00 صباحاً</small>
+            </div>
+            <div class="form-group">
+              <label class="form-label">ساعة الإغلاق (نظام 24 ساعة):</label>
+              <input type="number" id="genScheduleClose" class="form-control" min="0" max="23" value="3">
+              <small style="color:var(--text-muted); font-size:0.75rem;">3 تعني 3:00 فجراً</small>
+            </div>
+            <div class="form-group" style="justify-content: center;">
+              <label class="switch-label">
+                <input type="checkbox" id="genScheduleOvernight" class="switch-input" checked>
+                <span class="switch-slider"></span>
+                <span style="font-size:0.85rem; font-weight:700;">يغلق بعد منتصف الليل (فجراً)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- معلومات الاتصال والتواصل -->
+        <div class="admin-card">
+          <h3 class="card-title"><i class="fa-brands fa-whatsapp"></i> معلومات الاتصال وروابط التواصل</h3>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">رقم الواتساب لاستقبال الطلبات <small>(بالصيغة الدولية بدون + وبدون أصفار)</small>:</label>
+              <input type="text" id="genWhatsappNumber" class="form-control" placeholder="مثال: 201030104997">
+            </div>
+            <div class="form-group">
+              <label class="form-label">رقم الواتساب كما يظهر للعملاء:</label>
+              <input type="text" id="genWhatsappDisplay" class="form-control" placeholder="مثال: 01030104997">
+            </div>
+            <div class="form-group">
+              <label class="form-label">رابط صفحة الفيسبوك:</label>
+              <input type="url" id="genFacebookUrl" class="form-control" placeholder="https://www.facebook.com/...">
+            </div>
+            <div class="form-group">
+              <label class="form-label">رابط إنستجرام (اختياري):</label>
+              <input type="url" id="genInstagramUrl" class="form-control" placeholder="https://instagram.com/...">
+            </div>
+          </div>
+
+          <!-- قائمة أرقام الهاتف والخط الساخن -->
+          <div style="margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--admin-border);">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.75rem;">
+              <label class="form-label"><i class="fa-solid fa-phone-volume text-accent"></i> أرقام الهواتف والخط الساخن:</label>
+              <button type="button" class="btn-admin btn-secondary" onclick="addPhoneItem()" style="padding:0.35rem 0.75rem; font-size:0.78rem;">
+                <i class="fa-solid fa-plus"></i> إضافة رقم هاتف
+              </button>
+            </div>
+            <div id="phonesRepeaterContainer">
+              <!-- يتم توليد حقول الأرقام برمجياً -->
+            </div>
+          </div>
+        </div>
+
+        <!-- نصوص تذييل الصفحة Footer -->
+        <div class="admin-card">
+          <h3 class="card-title"><i class="fa-solid fa-copyright"></i> نصوص وحقوق أسفل الصفحة (Footer)</h3>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">نص حقوق الملكية (Copyright):</label>
+              <input type="text" id="genFooterCopyright" class="form-control" placeholder="© 2026 جميع الحقوق محفوظة.">
+            </div>
+            <div class="form-group">
+              <label class="form-label">نص التقدير والتصميم (Credits):</label>
+              <input type="text" id="genFooterCredits" class="form-control" placeholder="صُممت القائمة بتجربة مستخدم عصرية وسريعة ⚡">
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ====================================================================
+           2. تبويب إدارة الأقسام (Categories CRUD)
+           ==================================================================== -->
+      <section class="tab-pane" id="tab-categories">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <h2><i class="fa-solid fa-layer-group"></i> إدارة تصنيفات وأقسام المنيو</h2>
+            <p>إضافة أقسام جديدة، تعديل صور وأيقونات التصنيفات، إعادة ترتيبها، وحذف الأقسام مع وجباتها التابعة.</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.65rem;">
+            <span class="status-chip" id="categoriesCountBadge">0 أقسام</span>
+            <button type="button" class="btn-admin btn-primary" onclick="openCategoryModal()" title="إضافة قسم جديد (اختصار: F2)">
+              <i class="fa-solid fa-plus"></i> <span>إضافة قسم جديد</span>
+              <kbd class="kbd-badge">F2</kbd>
+            </button>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <div id="categoriesListContainer">
+            <!-- يتم حقن جدول الأقسام برمجياً -->
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ====================================================================
+           3. تبويب إدارة الأصناف والوجبات (Menu Items CRUD & Multi-sizes)
+           ==================================================================== -->
+      <section class="tab-pane" id="tab-items">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <h2><i class="fa-solid fa-burger"></i> إدارة وجبات وأصناف المنيو</h2>
+            <p>إضافة وتعديل وحذف الوجبات مع دعم تعدد الأحجام والأسعار (Multi-sizes)، وتبديل حالة التوفر الفوري.</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.65rem;">
+            <span class="status-chip" id="itemsCountBadge">0 وجبة</span>
+            <button type="button" class="btn-admin btn-primary" onclick="openItemModal()" title="إضافة وجبة جديدة (اختصار: F2)">
+              <i class="fa-solid fa-plus"></i> <span>إضافة وجبة جديدة</span>
+              <kbd class="kbd-badge">F2</kbd>
+            </button>
+          </div>
+        </div>
+
+        <!-- ملخص نتيجة استيراد ملف الإكسل (يظهر تلقائياً بعد كل استيراد) -->
+        <div id="excelImportSummaryBanner" class="admin-card" style="display:none; padding: 1rem 1.25rem; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.35);">
+          <!-- يتم حقن تفاصيل عدد التصنيفات والأصناف المستوردة برمجياً -->
+        </div>
+
+        <!-- شريط الفلترة والبحث السريع للأصناف -->
+        <div class="admin-card" style="padding: 1rem 1.25rem;">
+          <div class="form-grid-2" style="align-items: center;">
+            <div class="form-group">
+              <div style="position:relative; display:flex; align-items:center;">
+                <i class="fa-solid fa-magnifying-glass" style="position:absolute; right:12px; color:var(--text-muted);"></i>
+                <input type="text" id="itemsSearchInput" class="form-control" placeholder="ابحث بالاسم، السعر، أو التاج... (اضغط F3)" style="padding-right:2.4rem; padding-left:3.4rem;">
+                <kbd class="kbd-badge" style="position:absolute; left:10px; background:rgba(255,255,255,0.08); color:var(--text-secondary); margin:0;" title="اضغط F3 للتركيز على البحث">F3</kbd>
+              </div>
+            </div>
+            <div class="form-group">
+              <select id="itemCategoryFilter" class="form-control">
+                <option value="all">جميع الأقسام</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- شبكة بطاقات الأصناف التفاعلية -->
+        <div class="items-cards-grid" id="itemsContainer">
+          <!-- يتم حقن كروت الأصناف برمجياً -->
+        </div>
+      </section>
+
+
+      <!-- ====================================================================
+           4. تبويب استيراد وتصدير Excel (Excel Import & Export Tab)
+           ==================================================================== -->
+      <section class="tab-pane" id="tab-excel">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <h2><i class="fa-solid fa-file-excel" style="color:#10b981;"></i> استيراد وتصدير بيانات المنيو عبر Excel</h2>
+            <p>تعبئة قائمة الطعام وتحديث الأسعار والأحجام بالكامل عبر ملفات Excel (.xlsx) أو CSV بدون كتابة يدوية.</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.65rem;">
+            <button type="button" class="btn-admin btn-secondary" onclick="exportCurrentMenuToExcel()" title="تصدير المنيو الحالي إلى ملف إكسل">
+              <i class="fa-solid fa-file-export"></i> تصدير الأصناف كملف Excel
+            </button>
+            <button type="button" class="btn-admin btn-success" onclick="downloadExcelTemplate()" title="تنزيل نموذج إكسل جاهز ومعبأ بأمثلة">
+              <i class="fa-solid fa-file-arrow-down"></i> تحميل نموذج Excel تجريبي
+            </button>
+          </div>
+        </div>
+
+        <!-- منطقة السحب والإفلات لملف الإكسل -->
+        <div class="admin-card">
+          <input type="file" id="excelFileInput" accept=".xlsx, .xls, .csv" style="display:none;">
+          <div class="excel-dropzone" id="excelDropzone">
+            <div class="dropzone-icon">
+              <i class="fa-solid fa-cloud-arrow-up"></i>
+            </div>
+            <div class="dropzone-title">اسحب وأفلت ملف Excel هنا أو اضغط للاختيار من جهازك</div>
+            <div class="dropzone-desc">
+              يدعم ملفات بصيغة <strong>.xlsx</strong> أو <strong>.xls</strong> أو <strong>.csv</strong>. سيقوم النظام بقراءة جميع الصفوف وتوزيع كافة الأصناف داخل أقسامها تلقائياً مع دعم تعدد الأحجام والخلايا المدمجة.
+            </div>
+            <button type="button" class="btn-admin btn-primary" style="margin-top:0.5rem;" onclick="event.stopPropagation(); document.getElementById('excelFileInput').click();">
+              <i class="fa-solid fa-folder-open"></i> اختيار ملف من الكمبيوتر
+            </button>
+          </div>
+
+          <!-- صندوق إرشادات وتنسيق أعمدة الإكسل -->
+          <div class="excel-instructions-box">
+            <h4><i class="fa-solid fa-circle-info"></i> كيفية تعبئة ملف الإكسل بالشكل الصحيح:</h4>
+            <ul>
+              <li><strong>الاسم:</strong> اسم الصنف بالعربية (إلزامي لكل صف) — يتم تجاهل الصفوف الفارغة تلقائياً.</li>
+              <li><strong>القسم:</strong> اسم القسم أو معرّفه (مثال: ساندوتشات الزنجر) — يدعم تعدد الأصناف في نفس القسم، المسافات الزائدة، والخلايا المدمجة، ويتم إنشاؤه تلقائياً إذا لم يكن موجوداً.</li>
+              <li><strong>السعر:</strong> سعر الوجبة كرقم مستقل لكل صنف (مثال: 95).</li>
+              <li><strong>الأحجام:</strong> (اختياري) بأي صيغة مرنة مثل: <code>عادي: 95 | كومبو: 135 | دبل: 165</code> أو <code>صغير:50,وسط:70,كبير:90</code> أو أعمدة منفصلة (حجم 1 / سعر 1).</li>
+              <li><strong>الوصف:</strong> شرح مكونات الوجبة وتفاصيلها.</li>
+              <li><strong>رابط_الصورة:</strong> رابط صورة الصنف أو مسار محلي.</li>
+              <li><strong>الوسوم:</strong> علامات الوجبة مفصولة بفاصلة (مثال: حار, الأكثر طلباً, عائلية, جديد).</li>
+              <li><strong>متوفر:</strong> اكتب (نعم) أو (لا) لتحديد حالة التوفر.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ====================================================================
+           5. تبويب المظهر والتصميم (Theme Presets & Customizer)
+           ==================================================================== -->
+      <section class="tab-pane" id="tab-theme">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <h2><i class="fa-solid fa-palette"></i> إعدادات المظهر والـ Theme</h2>
+            <p>التبديل بين 12 قالباً جاهزاً بنقرة واحدة، أو تصميم قالب مخصص بالكامل وحفظه باسم من اختيارك.</p>
+          </div>
+          <button type="button" class="btn-admin btn-success" onclick="saveAllChangesLive()">
+            <i class="fa-solid fa-check"></i> حفظ الإعدادات
+          </button>
+        </div>
+
+        <!-- 1. القوالب الجاهزة المعتمدة -->
+        <div class="admin-card">
+          <h3 class="card-title"><i class="fa-solid fa-wand-magic-sparkles"></i> القوالب والتصميمات الجاهزة (Built-in Themes)</h3>
+          <p style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:0.85rem;">اختر القالب الأنسب لنوع وهوية مطعمك للتبديل الفوري:</p>
+          <div class="themes-preset-grid" id="themesPresetGrid">
+            <!-- يتم حقن كروت الـ 8 ثيمات برمجياً -->
+          </div>
+        </div>
+
+        <!-- 2. محرر الألوان والتصميم المتقدم وحفظ قالب جديد -->
+        <div class="admin-card">
+          <h3 class="card-title"><i class="fa-solid fa-brush"></i> تصميم وتخصيص قالب جديد مخصص</h3>
+          
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label class="form-label">اللون الرئيسي (Primary):</label>
+              <div class="color-picker-input-group">
+                <input type="color" id="customPrimaryColor" class="color-picker-box" value="#ff5722" onchange="onCustomColorChange()">
+                <input type="text" id="customPrimaryColorHex" class="form-control" value="#ff5722" oninput="document.getElementById('customPrimaryColor').value = this.value; onCustomColorChange();">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">اللون الثانوي (Secondary):</label>
+              <div class="color-picker-input-group">
+                <input type="color" id="customSecondaryColor" class="color-picker-box" value="#ff8a00" onchange="onCustomColorChange()">
+                <input type="text" id="customSecondaryColorHex" class="form-control" value="#ff8a00" oninput="document.getElementById('customSecondaryColor').value = this.value; onCustomColorChange();">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">لون خلفية الصفحة (Background Body):</label>
+              <div class="color-picker-input-group">
+                <input type="color" id="customBgBody" class="color-picker-box" value="#0f0f14" onchange="onCustomColorChange()">
+                <input type="text" id="customBgBodyHex" class="form-control" value="#0f0f14" oninput="document.getElementById('customBgBody').value = this.value; onCustomColorChange();">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">لون الكروت والأسطح (Card Surface):</label>
+              <div class="color-picker-input-group">
+                <input type="color" id="customBgCard" class="color-picker-box" value="#1f1f2a" onchange="onCustomColorChange()">
+                <input type="text" id="customBgCardHex" class="form-control" value="#1f1f2a" oninput="document.getElementById('customBgCard').value = this.value; onCustomColorChange();">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">لون النصوص الأساسية:</label>
+              <div class="color-picker-input-group">
+                <input type="color" id="customTextColor" class="color-picker-box" value="#f3f4f6" onchange="onCustomColorChange()">
+                <input type="text" id="customTextColorHex" class="form-control" value="#f3f4f6" oninput="document.getElementById('customTextColor').value = this.value; onCustomColorChange();">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">درجة استدارة الحواف (Border Radius):</label>
+              <select id="customBorderRadius" class="form-control" onchange="onCustomColorChange()">
+                <option value="18px">انسيابي مستدير (18px)</option>
+                <option value="12px" selected>عصري متوازن (12px)</option>
+                <option value="6px">كلاسيكي حاد (6px)</option>
+                <option value="2px">حواف مستقيمة (2px)</option>
+              </select>
+            </div>
+
+            <div class="form-group full-width" style="margin-top:0.25rem;">
+              <label class="switch-label">
+                <input type="checkbox" id="customIsLightMode" class="switch-input" onchange="onCustomColorChange()">
+                <span class="switch-slider"></span>
+                <span style="font-size:0.9rem; font-weight:700;">تفعيل وضع النهار الفاتح (Light Mode Theme)</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- حفظ كقالب مخصص جديد -->
+          <div style="margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--admin-border);">
+            <label class="form-label">حفظ التعديلات كـ "قالب مخصص جديد":</label>
+            <div style="display:flex; gap:0.65rem; max-width:550px; margin-top:0.35rem;">
+              <input type="text" id="newThemeNameInput" class="form-control" placeholder="اكتب اسم القالب (مثال: ستايل فرع المعادي الفاخر)">
+              <button type="button" class="btn-admin btn-primary" onclick="saveNewCustomTheme()" style="white-space:nowrap;">
+                <i class="fa-solid fa-bookmark"></i> حفظ كقالب جديد
+              </button>
+            </div>
+          </div>
+
+          <!-- قائمة القوالب المخصصة المحفوظة -->
+          <div style="margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--admin-border);">
+            <label class="form-label">قوالبك المخصصة المحفوظة مسبقاً:</label>
+            <div class="themes-preset-grid" id="savedCustomThemesContainer" style="margin-top:0.75rem;">
+              <!-- يتم حقن القوالب المخصصة برمجياً -->
+            </div>
+          </div>
+        </div>
+
+        <!-- صندوق المعاينة الحية للألوان -->
+        <div class="admin-card">
+          <h3 class="card-title"><i class="fa-solid fa-eye"></i> معاينة حية لعناصر الواجهة</h3>
+          <div style="display:flex; flex-wrap:wrap; gap:1.5rem; align-items:center;">
+            <div id="themePreviewBadge" style="padding:0.75rem 1.25rem; border-radius:var(--radius-md); color:#fff; font-weight:800; display:inline-flex; align-items:center; gap:0.5rem; background:linear-gradient(135deg, #ff5722, #ff8a00); box-shadow:0 4px 14px rgba(255,87,34,0.35);">
+              <i class="fa-solid fa-crown"></i> شارة المطعم المتوهجة
+            </div>
+
+            <button type="button" id="themePreviewBtn" class="btn-admin btn-primary">
+              <i class="fa-solid fa-cart-shopping"></i> زر إضافة إلى السلة
+            </button>
+
+            <div style="font-size:1.25rem; font-weight:900;" id="themePreviewPrice">
+              95.00 ج.م
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ====================================================================
+           6. تبويب مركز النسخ الاحتياطي (Backup Center Tab)
+           ==================================================================== -->
+      <section class="tab-pane" id="tab-backup">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <h2><i class="fa-solid fa-shield-halved" style="color:#10b981;"></i> مركز النسخ الاحتياطي (BederPOS Auto Backup)</h2>
+            <p>حفظ واسترجاع كافة بيانات المنيو بنقرة زر واحدة، مع تسجيل التاريخ والوقت لضمان أمان البيانات الكامل.</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.65rem;">
+            <span class="status-chip" id="backupsCountBadge">0 نسخ</span>
+            <input type="file" id="backupJsonFileInput" accept=".json" style="display:none;" onchange="if(this.files[0]) uploadBackupFile(this.files[0])">
+            <button type="button" class="btn-admin btn-secondary" onclick="document.getElementById('backupJsonFileInput').click()" title="استعادة نسخة من ملف JSON">
+              <i class="fa-solid fa-upload"></i> استيراد نسخة من ملف
+            </button>
+            <button type="button" class="btn-admin btn-success" onclick="createManualBackup()" title="إنشاء نسخة احتياطية فورية الآن">
+              <i class="fa-solid fa-plus"></i> إنشاء نسخة الآن
+            </button>
+          </div>
+        </div>
+
+        <div class="admin-card" style="background:rgba(16,185,129,0.04); border-color:rgba(16,185,129,0.25);">
+          <div style="display:flex; align-items:center; gap:0.85rem;">
+            <i class="fa-solid fa-circle-check" style="color:var(--accent-green); font-size:1.5rem;"></i>
+            <div>
+              <strong style="color:#fff; font-size:0.95rem;">نظام الأمان التلقائي نشط:</strong>
+              <p style="font-size:0.82rem; color:var(--text-secondary); margin-top:2px;">
+                يقوم النظام تلقائياً بإنشاء وحفظ نسخة احتياطية بعد أي عملية حفظ أو تعديل أو استيراد. كما يمكنك تنزيل النسخ والاحتفاظ بها داخل مجلد <code>BederPOS Backup web</code>.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <h3 class="card-title"><i class="fa-solid fa-clock-rotate-left"></i> سجل النسخ الاحتياطية المسجلة</h3>
+          <div class="backup-list-container" id="backupListContainer">
+            <!-- يتم حقن كروت النسخ الاحتياطية برمجياً -->
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ====================================================================
+           7. تبويب أرشيف ومكتبة الصور (Media Gallery Tab)
+           ==================================================================== -->
+      <section class="tab-pane" id="tab-gallery">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <h2><i class="fa-solid fa-photo-film" style="color:#38bdf8;"></i> أرشيف ومكتبة الصور (Image History)</h2>
+            <p>استعراض كافة الصور المرفوعة والمستخدمة مسبقاً، وإمكانية رفع وضغط صور جديدة مباشرة من الكمبيوتر.</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.65rem;">
+            <input type="file" id="directGalleryUploadInput" accept="image/*" style="display:none;" onchange="if(this.files[0]) compressAndUploadImage(this.files[0], null)">
+            <button type="button" class="btn-admin btn-primary" onclick="document.getElementById('directGalleryUploadInput').click()">
+              <i class="fa-solid fa-cloud-arrow-up"></i> رفع صورة من الكمبيوتر
+            </button>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <div class="image-gallery-grid" id="mediaGalleryTabGrid" style="max-height: none;">
+            <!-- يتم حقن شبكة الصور برمجياً -->
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ====================================================================
+           8. تبويب النشر وتصدير الكود (Export Tab)
+           ==================================================================== -->
+      <section class="tab-pane" id="tab-export">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <h2><i class="fa-solid fa-cloud-arrow-up"></i> تصدير ونشر المنيو على GitHub</h2>
+            <p>تصدير ملف الإعدادات المحدث جاهزاً بالكامل لوضعه مباشرة في مشروعك ورفعه على GitHub Pages لأي مطعم في ثوانٍ.</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.65rem;">
+            <button type="button" class="btn-admin btn-secondary" onclick="downloadSystemFeaturesDoc()" title="تحديث وتنزيل ملف التوثيق الشامل لمميزات المنظومة">
+              <i class="fa-solid fa-book-bookmark" style="color:#60a5fa;"></i> توثيق النظام (system-features.md)
+            </button>
+            <button type="button" class="btn-admin btn-success" onclick="copyConfigCode()">
+              <i class="fa-solid fa-copy"></i> نسخ الكود للحافظة
+            </button>
+            <button type="button" class="btn-admin btn-primary" onclick="downloadConfigFile()">
+              <i class="fa-solid fa-download"></i> تصدير ملف config.js
+            </button>
+          </div>
+        </div>
+
+        <div class="admin-card" style="background: rgba(16, 185, 129, 0.05); border-color: rgba(16, 185, 129, 0.25);">
+          <h3 class="card-title" style="color: #34d399;"><i class="fa-solid fa-rocket"></i> خطوات النشر على GitHub Pages بنقرة واحدة:</h3>
+          <ol style="padding-right: 1.5rem; font-size: 0.9rem; color: var(--text-primary); display: flex; flex-direction: column; gap: 0.5rem;">
+            <li>اضغط على زر <strong>"تصدير ملف config.js"</strong> لتحميل الملف المحدث إلى جهازك.</li>
+            <li>افتح مجلد مشروعك أو ادخل على مستودع GitHub الخاص بك واستبدل ملف <code>config.js</code> بالملف الجديد.</li>
+            <li>اعمل <strong>Git Commit & Push</strong> وسيكون المنيو الجديد منشوراً فوراً على رابط موقعك المجاني!</li>
+          </ol>
+        </div>
+
+        <div class="admin-card">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem;">
+            <h3 class="card-title" style="margin-bottom:0; border-bottom:none; padding-bottom:0;"><i class="fa-solid fa-code"></i> كود ملف الإعدادات المحدث (config.js)</h3>
+            <button type="button" class="btn-admin btn-secondary" onclick="copyConfigCode()" style="padding:0.35rem 0.75rem; font-size:0.8rem;">
+              <i class="fa-regular fa-copy"></i> نسخ
+            </button>
+          </div>
+          <div class="code-preview-box">
+            <pre id="configJsCodePreview">// جاري توليد كود config.js...</pre>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+
+  <!-- ====================================================================
+       نوافذ منبثقة تفاعلية (Modals)
+       ==================================================================== -->
+
+  <!-- 1. نافذة إضافة وتعديل قسم (Category Modal) -->
+  <div class="admin-modal-backdrop" id="categoryModal" onclick="closeCategoryModal()">
+    <div class="admin-modal-dialog" onclick="event.stopPropagation()">
+      <div class="admin-modal-header">
+        <h3 id="categoryModalTitle"><i class="fa-solid fa-layer-group"></i> إضافة قسم جديد</h3>
+        <button type="button" class="admin-modal-close" onclick="closeCategoryModal()" aria-label="إغلاق">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="admin-modal-body">
+        <div class="form-group">
+          <label class="form-label">اسم القسم بالعربية <small>(إلزامي)</small>:</label>
+          <input type="text" id="catModalName" class="form-control" placeholder="مثال: ساندوتشات الزنجر، البيتزا، الحلويات">
+        </div>
+        <div class="form-group">
+          <label class="form-label">المعرّف الإنجليزي (ID) <small>(اتركه فارغاً للتوليد التلقائي)</small>:</label>
+          <input type="text" id="catModalId" class="form-control" placeholder="مثال: zinger, pizza, desserts">
+        </div>
+        
+        <div class="form-group">
+          <label class="form-label">صورة مصغرة للقسم:</label>
+          <div style="display:flex; gap:0.5rem;">
+            <input type="url" id="catModalImage" class="form-control" placeholder="رابط صورة أو ارفع من الكمبيوتر" oninput="updateCatModalImagePreview()">
+            <input type="file" id="catUploadInput" accept="image/*" style="display:none;" onchange="if(this.files[0]) compressAndUploadImage(this.files[0], 'catModalImage')">
+            <button type="button" class="btn-admin btn-secondary" onclick="document.getElementById('catUploadInput').click()" title="رفع من الكمبيوتر">
+              <i class="fa-solid fa-upload"></i>
+            </button>
+            <button type="button" class="btn-admin btn-secondary" onclick="openImageGalleryModal('catModalImage')" title="اختر من الأرشيف">
+              <i class="fa-solid fa-photo-film"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-group" style="display:flex; align-items:center; gap:1rem;">
+          <span class="form-label">معاينة الصورة:</span>
+          <div id="catModalImagePreview" style="width:50px; height:50px; border-radius:var(--radius-sm); overflow:hidden; border:1px solid var(--admin-border); background:#20202e;"></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">كلاس أيقونة FontAwesome (اختياري):</label>
+          <input type="text" id="catModalIcon" class="form-control" placeholder="مثال: fa-solid fa-burger أو fa-solid fa-pizza-slice">
+        </div>
+      </div>
+      <div class="admin-modal-footer">
+        <button type="button" class="btn-admin btn-secondary" onclick="closeCategoryModal()">
+          <span>إلغاء</span>
+          <kbd class="kbd-badge">Esc</kbd>
+        </button>
+        <button type="button" class="btn-admin btn-primary" onclick="saveCategoryModal()">
+          <span>حفظ القسم</span>
+          <kbd class="kbd-badge">F1</kbd>
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- 2. نافذة إضافة وتعديل صنف مع دعم تعدد الأحجام (Item Modal with Multi-sizes) -->
+  <div class="admin-modal-backdrop" id="itemModal" onclick="closeItemModal()">
+    <div class="admin-modal-dialog" style="max-width: 680px;" onclick="event.stopPropagation()">
+      <div class="admin-modal-header">
+        <h3 id="itemModalTitle"><i class="fa-solid fa-burger"></i> إضافة صنف جديد</h3>
+        <button type="button" class="admin-modal-close" onclick="closeItemModal()" aria-label="إغلاق">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="admin-modal-body">
+        <input type="hidden" id="itemModalId">
+        
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label">اسم الصنف بالعربية <small>(إلزامي)</small>:</label>
+            <input type="text" id="itemModalNameAr" class="form-control" placeholder="مثال: ساندوتش سوبر كينج زنجر">
+          </div>
+          <div class="form-group">
+            <label class="form-label">الاسم بالإنجليزية:</label>
+            <input type="text" id="itemModalNameEn" class="form-control" placeholder="مثال: Super King Zinger Sandwich">
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label">القسم التابع له <small>(إلزامي)</small>:</label>
+            <select id="modalItemCategory" class="form-control"></select>
+          </div>
+          
+          <div class="form-group" id="itemSinglePriceGroup">
+            <label class="form-label">السعر الموحد <small>(إلزامي)</small>:</label>
+            <input type="number" id="itemModalPrice" class="form-control" placeholder="مثال: 95" min="1" step="0.5">
+          </div>
+        </div>
+
+        <!-- مفتاح تفعيل تعدد الأحجام والأسعار (Multi-sizes Switch) -->
+        <div class="form-group" style="background:rgba(255,255,255,0.03); padding:0.75rem 1rem; border-radius:var(--radius-md); border:1px solid var(--admin-border);">
+          <label class="switch-label">
+            <input type="checkbox" id="itemModalHasSizes" class="switch-input" onchange="toggleMultiSizes(this.checked)">
+            <span class="switch-slider"></span>
+            <div>
+              <strong style="color:#fff; font-size:0.9rem;">تفعيل تعدد الأحجام والأسعار لهذا الصنف (Multi-sizes)</strong>
+              <small style="display:block; color:var(--text-muted); font-size:0.75rem;">مثال: ربع / نصف / كيلو، أو سمول / ميديم / لارج، أو ساندوتش / كومبو</small>
+            </div>
+          </label>
+        </div>
+
+        <!-- صندوق الأحجام المتعددة الديناميكي (Repeater) -->
+        <div class="sizes-repeater-container" id="itemSizesRepeaterContainer" style="display:none;">
+          <div class="sizes-repeater-header">
+            <label class="form-label" style="margin:0;"><i class="fa-solid fa-layer-group text-accent"></i> قائمة الأحجام والأسعار:</label>
+            <button type="button" class="btn-admin btn-secondary" onclick="addSizeRow()" style="padding:0.25rem 0.65rem; font-size:0.78rem;">
+              <i class="fa-solid fa-plus"></i> إضافة حجم آخر
+            </button>
+          </div>
+          <div id="sizesRowsContainer" style="display:flex; flex-direction:column; gap:0.5rem;">
+            <!-- يتم حقن صفوف الأحجام برمجياً -->
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label">السعرات الحرارية:</label>
+            <input type="number" id="itemModalCalories" class="form-control" placeholder="مثال: 720">
+          </div>
+          <div class="form-group">
+            <label class="form-label">وقت التجهيز المتوقع:</label>
+            <input type="text" id="itemModalPrepTime" class="form-control" placeholder="مثال: 12-15 دقيقة">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">صورة الوجبة:</label>
+          <div style="display:flex; gap:0.5rem;">
+            <input type="url" id="itemModalImage" class="form-control" placeholder="رابط صورة مباشر أو ارفع من الكمبيوتر" oninput="updateItemModalImagePreview()">
+            <input type="file" id="itemUploadInput" accept="image/*" style="display:none;" onchange="if(this.files[0]) compressAndUploadImage(this.files[0], 'itemModalImage')">
+            <button type="button" class="btn-admin btn-secondary" onclick="document.getElementById('itemUploadInput').click()" title="رفع صورة من الكمبيوتر">
+              <i class="fa-solid fa-upload"></i>
+            </button>
+            <button type="button" class="btn-admin btn-secondary" onclick="openImageGalleryModal('itemModalImage')" title="اختر من الأرشيف">
+              <i class="fa-solid fa-photo-film"></i>
+            </button>
+          </div>
+        </div>
+        <div class="form-group" style="display:flex; align-items:center; gap:1rem;">
+          <span class="form-label">معاينة الصورة:</span>
+          <div id="itemModalImagePreview" style="width:60px; height:60px; border-radius:var(--radius-sm); overflow:hidden; border:1px solid var(--admin-border); background:#20202e;"></div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">الوصف والمكونات:</label>
+          <textarea id="itemModalDescription" class="form-control" placeholder="اكتب مكونات الوجبة وتفاصيلها..."></textarea>
+        </div>
+
+        <!-- التاجات والوسوم -->
+        <div class="form-group">
+          <label class="form-label">التاجات والوسوم المميزة:</label>
+          <div style="display:flex; flex-wrap:wrap; gap:0.75rem; margin-top:0.35rem;">
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:0.84rem;">
+              <input type="checkbox" id="tagBestseller"> الأكثر طلباً ⭐
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:0.84rem;">
+              <input type="checkbox" id="tagSpicy"> حار نار 🌶️
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:0.84rem;">
+              <input type="checkbox" id="tagFamily"> وجبة عائلية 👨‍👩‍👧‍👦
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:0.84rem;">
+              <input type="checkbox" id="tagNew"> جديد ✨
+            </label>
+          </div>
+        </div>
+
+        <!-- حالة التوفر -->
+        <div class="form-group" style="margin-top:0.35rem;">
+          <label class="switch-label">
+            <input type="checkbox" id="itemModalAvailable" class="switch-input" checked>
+            <span class="switch-slider"></span>
+            <span style="font-size:0.9rem; font-weight:700;">الصنف متوفر للطلب الآن (غير متاح = Sold Out)</span>
+          </label>
+        </div>
+      </div>
+      <div class="admin-modal-footer">
+        <button type="button" class="btn-admin btn-secondary" onclick="closeItemModal()">
+          <span>إلغاء</span>
+          <kbd class="kbd-badge">Esc</kbd>
+        </button>
+        <button type="button" class="btn-admin btn-primary" onclick="saveItemModal()">
+          <span>حفظ الوجبة</span>
+          <kbd class="kbd-badge">F1</kbd>
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- 3. نافذة أرشيف ومكتبة الصور (Image Gallery Modal) -->
+  <div class="admin-modal-backdrop" id="imageGalleryModal" onclick="closeImageGalleryModal()">
+    <div class="admin-modal-dialog" style="max-width: 720px;" onclick="event.stopPropagation()">
+      <div class="admin-modal-header">
+        <h3><i class="fa-solid fa-photo-film" style="color:#38bdf8;"></i> اختيار صورة من الأرشيف</h3>
+        <button type="button" class="admin-modal-close" onclick="closeImageGalleryModal()" aria-label="إغلاق">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="admin-modal-body">
+        <div style="display:flex; gap:0.65rem; align-items:center;">
+          <div style="position:relative; flex:1;">
+            <i class="fa-solid fa-magnifying-glass" style="position:absolute; right:10px; top:12px; color:var(--text-muted);"></i>
+            <input type="text" id="gallerySearchInput" class="form-control" placeholder="ابحث في الصور المرفوعة..." style="padding-right:2.2rem;">
+          </div>
+          <input type="file" id="modalGalleryUploadInput" accept="image/*" style="display:none;" onchange="if(this.files[0]) compressAndUploadImage(this.files[0], imageTargetInputId)">
+          <button type="button" class="btn-admin btn-primary" onclick="document.getElementById('modalGalleryUploadInput').click()" style="white-space:nowrap;">
+            <i class="fa-solid fa-upload"></i> رفع صورة جديدة
+          </button>
+        </div>
+        <div class="image-gallery-grid" id="galleryGridContainer">
+          <!-- يتم حقن كروت الصور بالأرشيف -->
+        </div>
+      </div>
+      <div class="admin-modal-footer">
+        <button type="button" class="btn-admin btn-secondary" onclick="closeImageGalleryModal()">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- 4. نافذة معاينة استيراد الإكسل (Excel Preview Modal) -->
+  <div class="admin-modal-backdrop" id="excelPreviewModal" onclick="closeExcelPreviewModal()">
+    <div class="admin-modal-dialog" style="max-width: 720px;" onclick="event.stopPropagation()">
+      <div class="admin-modal-header">
+        <h3><i class="fa-solid fa-file-excel" style="color:#10b981;"></i> معاينة بيانات الإكسل المستخرجة</h3>
+        <button type="button" class="admin-modal-close" onclick="closeExcelPreviewModal()" aria-label="إغلاق">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="admin-modal-body">
+        <div style="display:flex; align-items:center; justify-content:space-between;">
+          <span class="status-chip" id="excelPreviewCount">0 وجبة جاهزة للاستيراد</span>
+          <span style="font-size:0.8rem; color:var(--text-secondary);">اختر طريقة الدمج المناسبة أدناه</span>
+        </div>
+
+        <div id="excelNewCatsAlert" style="display:none; padding:0.65rem 1rem; border-radius:var(--radius-md); background:rgba(245,158,11,0.15); border:1px solid rgba(245,158,11,0.35); color:#fbbf24; font-size:0.84rem;"></div>
+
+        <div class="table-responsive" style="max-height: 280px;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th style="width:40px;">#</th>
+                <th>اسم الوجبة</th>
+                <th>القسم</th>
+                <th>السعر</th>
+                <th>الحالة</th>
+              </tr>
+            </thead>
+            <tbody id="excelPreviewTableBody">
+              <!-- يتم حقن الصفوف المعاينة -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="admin-modal-footer" style="justify-content: space-between;">
+        <button type="button" class="btn-admin btn-secondary" onclick="closeExcelPreviewModal()">إلغاء</button>
+        <div style="display:flex; gap:0.65rem;">
+          <button type="button" class="btn-admin btn-secondary" onclick="confirmExcelImport('append')" title="إضافة هذه الأصناف إلى القائمة الحالية">
+            <i class="fa-solid fa-plus"></i> إضافة للأصناف الحالية
+          </button>
+          <button type="button" class="btn-admin btn-success" onclick="confirmExcelImport('replace')" title="حذف الأصناف القديمة واستبدالها بالكامل">
+            <i class="fa-solid fa-arrows-rotate"></i> استبدال كافة الأصناف
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- الحاوية العائمة لإشعارات التوست -->
+  <div class="admin-toast-container" id="adminToastContainer"></div>
+
+  <!-- مكتبة SheetJS لقراءة وتوليد ملفات Excel و CSV -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- ملف الإعدادات الموحد -->
+  <script src="config.js"></script>
+  <script>
+    if (typeof RESTAURANT_CONFIG === 'undefined') {
+      var fbConf = document.createElement('script');
+      fbConf.src = 'js/config.js';
+      document.head.appendChild(fbConf);
+    }
+  </script>
+
+  <!-- ملف المنطق البرمجي للوحة التحكم -->
+  <script src="admin.js"></script>
+  <script>
+    if (typeof initAdmin === 'undefined') {
+      var fbAdmin = document.createElement('script');
+      fbAdmin.src = 'js/admin.js';
+      document.body.appendChild(fbAdmin);
+    }
+  </script>
+</body>
+</html>

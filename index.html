@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="قائمة طعام مطعم زنجر كينج (Zinger King) - أقوى ساندوتشات الزنجر، وجبات الدجاج المقرمش البروستد، والريزو مع خدمة التوصيل السريع">
+  <title>زنجر كينج | Zinger King - المنيو وقائمة الطعام</title>
+  
+  <!-- خطوط عربية حديثة من Google Fonts (Cairo & Tajawal) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+  
+  <!-- أيقونات FontAwesome 6 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  
+  <!-- تنسيقات حماية مدمجة (تضمن ظهور الموقع والشعار والألوان بسلاسة وفورية) -->
+  <style>
+    /* أبعاد وتنسيقات الشعار الملكي */
+    .flame-svg, svg.flame-svg {
+      width: 28px !important;
+      height: 28px !important;
+      max-width: 28px !important;
+      max-height: 28px !important;
+      display: block;
+    }
+    .brand-hero-badge .flame-svg {
+      width: 36px !important;
+      height: 36px !important;
+      max-width: 36px !important;
+      max-height: 36px !important;
+    }
+    .logo-icon-wrap {
+      width: 48px !important;
+      height: 48px !important;
+      min-width: 48px !important;
+      max-width: 48px !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #ff5722, #ff8a00);
+      color: #ffffff;
+      flex-shrink: 0;
+    }
+    .brand-hero-badge {
+      width: 64px !important;
+      height: 64px !important;
+      min-width: 64px !important;
+      max-width: 64px !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      border-radius: 20px;
+      background: linear-gradient(135deg, #ff5722, #ff8a00);
+      color: #ffffff;
+      box-shadow: 0 8px 24px rgba(255, 87, 34, 0.45);
+      flex-shrink: 0;
+    }
+    .logo-icon-wrap.small {
+      width: 36px !important;
+      height: 36px !important;
+      min-width: 36px !important;
+      max-width: 36px !important;
+    }
+    .logo-icon-wrap.small .flame-svg {
+      width: 20px !important;
+      height: 20px !important;
+    }
+    /* زر السلة العائم الدائم في أعلى يسار الشاشة */
+    .floating-top-cart-btn {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #ff5722 0%, #ff8a00 100%);
+      color: #ffffff !important;
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      border-radius: 9999px;
+      padding: 6px 14px 6px 10px;
+      box-shadow: 0 4px 20px rgba(255, 87, 34, 0.55), 0 2px 10px rgba(0, 0, 0, 0.6);
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s;
+    }
+    .floating-top-cart-btn.cart-bump {
+      transform: scale(1.15);
+    }
+    /* إخفاء وتنسيق النوافذ المنبثقة والسلة بحماية وأولوية قصوى */
+    .modal-backdrop, .cart-drawer-backdrop {
+      display: none;
+    }
+    .modal-backdrop.active {
+      display: flex !important;
+      position: fixed !important;
+      inset: 0 !important;
+      z-index: 9999 !important;
+    }
+    .cart-drawer-backdrop.active {
+      display: block !important;
+      position: fixed !important;
+      inset: 0 !important;
+      background: rgba(0, 0, 0, 0.75) !important;
+      backdrop-filter: blur(5px) !important;
+      -webkit-backdrop-filter: blur(5px) !important;
+      z-index: 9998 !important;
+    }
+    .cart-drawer {
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      bottom: 0 !important;
+      width: 100% !important;
+      max-width: 440px !important;
+      background: #171720 !important;
+      border-right: 1px solid rgba(255, 255, 255, 0.1) !important;
+      z-index: 9999 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      transform: translateX(-100%);
+      transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1) !important;
+      box-shadow: 10px 0 50px rgba(0, 0, 0, 0.7) !important;
+    }
+    .cart-drawer.active {
+      transform: translateX(0) !important;
+    }
+
+    /* وضوح فائق لشريط الفلاتر السريعة مع تأثير تفاعلي سلس */
+    .diet-filter-pill {
+      background: rgba(255, 255, 255, 0.08) !important;
+      border: 1px solid rgba(255, 255, 255, 0.2) !important;
+      color: #f3f4f6 !important;
+      font-weight: 700 !important;
+      font-size: 0.82rem !important;
+      border-radius: 9999px !important;
+      padding: 0.4rem 0.85rem !important;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      white-space: nowrap;
+      transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease, background 0.2s ease, border-color 0.2s ease !important;
+      will-change: transform;
+    }
+    .diet-filter-pill:hover {
+      background: rgba(255, 255, 255, 0.18) !important;
+      color: #ffffff !important;
+      border-color: rgba(255, 255, 255, 0.4) !important;
+      transform: translateY(-1.5px) scale(1.03) !important;
+      box-shadow: 0 4px 12px rgba(255, 255, 255, 0.15) !important;
+    }
+    .diet-filter-pill:active {
+      transform: scale(0.96) !important;
+    }
+    .diet-filter-pill.active {
+      background: linear-gradient(135deg, #ff5722 0%, #ff8a00 100%) !important;
+      color: #ffffff !important;
+      border-color: transparent !important;
+      box-shadow: 0 4px 14px rgba(255, 87, 34, 0.5) !important;
+      font-weight: 800 !important;
+    }
+
+    /* شبكة أزرار التصنيفات الكاملة في صفحة واحدة بدون سكرول */
+    .categories-grid-container {
+      display: grid !important;
+      grid-template-columns: repeat(2, 1fr) !important;
+      gap: 0.5rem !important;
+      width: 100% !important;
+    }
+    .category-tab {
+      display: flex !important;
+      align-items: center !important;
+      gap: 0.45rem !important;
+      padding: 0.45rem 0.6rem !important;
+      background: #171720 !important;
+      border: 1px solid rgba(255, 255, 255, 0.1) !important;
+      border-radius: 14px !important;
+      color: #9ca3af !important;
+      font-weight: 700 !important;
+      font-size: 0.8rem !important;
+      cursor: pointer !important;
+      width: 100% !important;
+      box-sizing: border-box !important;
+      text-align: right !important;
+      transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease, background 0.2s ease, border-color 0.2s ease !important;
+      will-change: transform;
+    }
+    .category-tab:hover {
+      transform: translateY(-2px) scale(1.025) !important;
+      box-shadow: 0 6px 18px rgba(255, 87, 34, 0.28) !important;
+      border-color: rgba(255, 87, 34, 0.55) !important;
+      color: #ffffff !important;
+    }
+    .category-tab:active {
+      transform: scale(0.96) !important;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5) !important;
+    }
+    .category-tab.active {
+      background: linear-gradient(135deg, #ff5722 0%, #ff8a00 100%) !important;
+      color: #ffffff !important;
+      border-color: transparent !important;
+      box-shadow: 0 4px 15px rgba(255, 87, 34, 0.4) !important;
+    }
+    .category-tab .tab-title {
+      font-size: 0.78rem !important;
+      font-weight: 800 !important;
+      white-space: nowrap !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      flex: 1 !important;
+    }
+    .category-tab .tab-count {
+      font-size: 0.7rem !important;
+      font-weight: 800 !important;
+      padding: 0.1rem 0.4rem !important;
+      border-radius: 9999px !important;
+      background: rgba(255, 255, 255, 0.12) !important;
+      color: #e5e7eb !important;
+    }
+    .category-tab.active .tab-count {
+      background: rgba(0, 0, 0, 0.3) !important;
+      color: #ffffff !important;
+    }
+
+    /* الحركة التفاعلية السلسة لبطاقات الأصناف */
+    .product-card-rect {
+      transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease, border-color 0.2s ease, background 0.2s ease !important;
+      will-change: transform;
+    }
+    .product-card-rect:hover {
+      transform: translateY(-2px) scale(1.015) !important;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 2px 10px rgba(255, 87, 34, 0.25) !important;
+      border-color: rgba(255, 87, 34, 0.5) !important;
+    }
+    .product-card-rect:active {
+      transform: scale(0.98) !important;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4) !important;
+    }
+    
+    /* حركة زر الإضافة للسلة التفاعلية */
+    .card-rect-add-btn {
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, background 0.2s ease !important;
+      will-change: transform;
+    }
+    .card-rect-add-btn:hover {
+      transform: scale(1.08) !important;
+      box-shadow: 0 4px 14px rgba(255, 87, 34, 0.65) !important;
+    }
+    .card-rect-add-btn:active {
+      transform: scale(0.92) !important;
+    }
+
+    /* إصلاح تذييل الصفحة للموبايل لمنع أي قص في البيانات وطرق الدفع */
+    .site-footer {
+      background: #09090d !important;
+      border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+      padding: 2.5rem 1rem 1.5rem !important;
+      margin-top: auto !important;
+      width: 100% !important;
+      box-sizing: border-box !important;
+      overflow: hidden !important;
+    }
+    .site-footer .footer-grid {
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 1.5rem !important;
+      padding: 0 0 2rem 0 !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
+      margin: 0 !important;
+    }
+    .site-footer .footer-col {
+      width: 100% !important;
+      box-sizing: border-box !important;
+      background: rgba(255, 255, 255, 0.03) !important;
+      border: 1px solid rgba(255, 255, 255, 0.07) !important;
+      border-radius: 14px !important;
+      padding: 1.25rem 1rem !important;
+    }
+    .site-footer .footer-col.brand-col {
+      background: transparent !important;
+      border: none !important;
+      padding: 0 0.5rem !important;
+      text-align: center !important;
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: center !important;
+    }
+    .site-footer .footer-col.brand-col .footer-logo {
+      justify-content: center !important;
+      margin-bottom: 0.6rem !important;
+    }
+    .site-footer .footer-col.brand-col .social-links {
+      justify-content: center !important;
+    }
+    .site-footer .footer-heading {
+      font-size: 1rem !important;
+      font-weight: 800 !important;
+      margin-bottom: 0.85rem !important;
+      color: #ffffff !important;
+      display: flex !important;
+      align-items: center !important;
+      gap: 0.45rem !important;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+      padding-bottom: 0.5rem !important;
+    }
+    .site-footer .footer-info-list {
+      list-style: none !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 0.75rem !important;
+      font-size: 0.86rem !important;
+    }
+    .site-footer .phone-links-footer li {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      background: rgba(0, 0, 0, 0.28) !important;
+      padding: 0.55rem 0.75rem !important;
+      border-radius: 10px !important;
+      border: 1px solid rgba(255, 255, 255, 0.04) !important;
+      gap: 0.5rem !important;
+      box-sizing: border-box !important;
+    }
+    .site-footer .phone-links-footer li a {
+      font-weight: 700 !important;
+      color: #ff5722 !important;
+      direction: ltr !important;
+      unicode-bidi: embed !important;
+    }
+    .site-footer .phone-links-footer li a.highlight-contact {
+      color: #25d366 !important;
+    }
+    .site-footer .payment-methods-icons {
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 0.6rem !important;
+      width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    .site-footer .pay-badge {
+      display: flex !important;
+      align-items: center !important;
+      gap: 0.6rem !important;
+      padding: 0.65rem 0.85rem !important;
+      border-radius: 10px !important;
+      font-size: 0.85rem !important;
+      font-weight: 700 !important;
+      box-sizing: border-box !important;
+      width: 100% !important;
+    }
+    .site-footer .footer-bottom {
+      border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+      padding-top: 1.25rem !important;
+      text-align: center !important;
+      font-size: 0.78rem !important;
+      color: #9ca3af !important;
+    }
+    .site-footer .footer-bottom-inner {
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 0.35rem !important;
+      align-items: center !important;
+      padding: 0 !important;
+    }
+
+    /* إعدادات الخلفية والخط وغلاف الموبايل */
+    body {
+      background-color: #08080b;
+      color: #f3f4f6;
+      font-family: 'Tajawal', 'Cairo', sans-serif;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    .mobile-app-shell {
+      width: 100%;
+      max-width: 480px;
+      background-color: #0f0f14;
+      min-height: 100vh;
+      position: relative;
+      box-shadow: 0 0 50px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    @media (max-width: 480px) {
+      .mobile-app-shell {
+        max-width: 100%;
+        box-shadow: none;
+      }
+    }
+  </style>
+
+  <!-- ملف التنسيقات الرئيسي (مسارات نسبية متوافقة 100% مع GitHub Pages وكافة البيئات) -->
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- زر سلة الطلبات العائم الدائم في أعلى يسار الشاشة -->
+  <button class="floating-top-cart-btn" id="floatingCartBtn" onclick="toggleCartDrawer(true)" aria-label="عرض سلة الطلبات">
+    <div class="floating-cart-icon-box">
+      <i class="fa-solid fa-bag-shopping"></i>
+      <span class="cart-count" id="cartCountBadge">0</span>
+    </div>
+    <div class="floating-cart-info">
+      <span class="floating-cart-label">السلة</span>
+      <span class="cart-total-preview" id="cartTotalPreview">0.00 ج.م</span>
+    </div>
+  </button>
+
+  <!-- غلاف تطبيق الموبايل (Mobile App Shell) -->
+  <div class="mobile-app-shell">
+
+    <!-- شريط الإعلان وحالة المطعم اللحظية -->
+    <div class="top-announcement">
+      <div class="announcement-content">
+        <div class="status-indicator" id="restaurantStatusIndicator">
+          <span class="status-dot" id="statusDot"></span>
+          <span class="status-text" id="statusText">المطعم مفتوح الآن لاستقبال طلباتكم</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- هيدر الشعار وهوية المطعم في أول الصفحة -->
+    <header class="mobile-brand-hero">
+      <div class="brand-hero-glow"></div>
+      
+      <div class="brand-hero-header-row">
+        <!-- الشعار / اللوجو للمطعم -->
+        <div class="brand-hero-badge" id="logoContainer">
+          <svg class="flame-svg" viewBox="0 0 24 24" fill="currentColor" width="36" height="36" style="width: 36px; height: 36px; max-width: 36px; display: block;">
+            <path d="M5 16L3 5L8.5 10L12 4L15.5 10L21 5L19 16H5ZM19 19C19 19.55 18.55 20 18 20H6C5.45 20 5 19.55 5 19V17H19V19Z"/>
+          </svg>
+        </div>
+
+        <div class="brand-hero-identity">
+          <h1 class="brand-hero-name" id="heroRestaurantName">زنجر كينج</h1>
+          <span class="brand-hero-tagline" id="heroRestaurantTagline">ZINGER KING • أصل القرمشة والزنجر 👑</span>
+        </div>
+      </div>
+
+      <!-- ساعات العمل الرسمية -->
+      <div class="brand-hero-status-row">
+        <div class="working-hours-pill" id="heroWorkingHours">
+          <i class="fa-regular fa-clock text-accent"></i>
+          <span id="heroWorkingHoursText">ساعات العمل: يومياً من 11:00 ص حتى 3:00 ص</span>
+        </div>
+      </div>
+
+      <!-- أزرار التواصل والطلب السريع -->
+      <div class="brand-hero-actions" id="heroActionsContainer">
+        <!-- يتم توليدها ديناميكياً من config.js -->
+      </div>
+    </header>
+
+    <!-- نافذة منبثقة لاختيار رقم الاتصال المباشر -->
+    <div class="modal-backdrop phone-modal" id="phoneModal" aria-hidden="true">
+      <div class="modal-dialog small-dialog">
+        <button class="modal-close-btn" id="phoneModalCloseBtn" aria-label="إغلاق">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+        <div class="phone-modal-body">
+          <div class="phone-modal-header">
+            <div class="phone-icon-circle"><i class="fa-solid fa-phone-volume"></i></div>
+            <h3 id="phoneModalTitle">اتصل بنا</h3>
+            <p>يسعدنا استقبال اتصالاتكم وطلبات التوصيل عبر الأرقام التالية:</p>
+          </div>
+          <div class="phone-numbers-list" id="phoneNumbersList">
+            <!-- يتم توليد الأرقام ديناميكياً من config.js -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- شريط البحث والفلترة السريعة -->
+    <section class="mobile-search-section">
+      <div class="search-input-group">
+        <i class="fa-solid fa-magnifying-glass search-icon"></i>
+        <input 
+          type="text" 
+          id="menuSearchInput" 
+          class="menu-search-input" 
+          placeholder="ابحث عن وجبتك (زنجر، سوبر، ريزو، استربس، حار...)" 
+          autocomplete="off"
+        >
+        <button class="clear-search-btn" id="clearSearchBtn" aria-label="مسح البحث" style="display: none;">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="quick-filters-row" id="quickFiltersRow">
+        <!-- يتم توليد الفلاتر السريعة ديناميكياً من config.js -->
+      </div>
+    </section>
+
+    <!-- شريط تصنيفات الأطعمة التفاعلي مع الصور بالترتيب (شبكة ظاهرة بالكامل بدون سكرول) -->
+    <nav class="categories-nav-sticky" id="categoriesNav">
+      <div class="categories-grid-container" id="categoriesTrack">
+        <!-- يتم توليد أزرار التصنيفات ديناميكياً من config.js -->
+      </div>
+    </nav>
+
+  <!-- المنطقة الرئيسية لعرض شبكة المنتجات (Products Section) -->
+  <main class="menu-main-content">
+    <div class="container">
+      <!-- شريط معلومات نتائج التصفية -->
+      <div class="results-header">
+        <div class="active-category-info">
+          <h3 class="current-section-title" id="currentSectionTitle">جميع الأصناف</h3>
+          <span class="results-badge" id="resultsCountBadge">عرض 0 أصناف</span>
+        </div>
+        <div class="sort-selector-wrapper">
+          <label for="priceSortSelect" class="sort-label"><i class="fa-solid fa-arrow-down-wide-short"></i> الترتيب:</label>
+          <select id="priceSortSelect" class="price-sort-select">
+            <option value="default">المقترح الملكي</option>
+            <option value="price-asc">السعر: من الأقل للأعلى</option>
+            <option value="price-desc">السعر: من الأعلى للأقل</option>
+            <option value="name">الاسم أبجدياً</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- شبكة بطاقات المنتجات (Products Grid) -->
+      <div class="products-grid" id="productsGrid">
+        <!-- يتم ملء البطاقات ديناميكياً بواسطة JavaScript -->
+      </div>
+
+      <!-- رسالة عند عدم العثور على نتائج بحث -->
+      <div class="empty-state" id="emptyState" style="display: none;">
+        <div class="empty-icon"><i class="fa-solid fa-magnifying-glass"></i></div>
+        <h4>عذراً، لم نجد أي صنف يطابق بحثك!</h4>
+        <p>جرّب البحث باسم وجبة أخرى أو أعد ضبط الفلاتر لتصفح كامل المنيو.</p>
+        <button class="reset-search-btn" id="resetSearchBtn">إعادة ضبط التصفية</button>
+      </div>
+    </div>
+  </main>
+
+
+
+  <!-- تذييل الصفحة (Footer) -->
+  <footer class="site-footer">
+    <div class="container footer-grid" id="footerGridContainer">
+      <!-- 1. نبذة عن المطعم والشعار والسوشيال ميديا -->
+      <div class="footer-col brand-col" id="footerBrandCol">
+        <div class="footer-logo" id="footerLogo"></div>
+        <p class="footer-about-text" id="footerAboutText"></p>
+        <div class="social-links" id="footerSocialLinks"></div>
+      </div>
+
+      <!-- 2. أوقات العمل وحالة المطعم -->
+      <div class="footer-col" id="footerScheduleCol">
+        <h4 class="footer-heading"><i class="fa-regular fa-clock text-accent"></i> ساعات العمل الرسمية</h4>
+        <ul class="footer-info-list">
+          <li><strong>أيام وساعات العمل:</strong> <span id="footerDisplayHoursText">يومياً من 11:00 ص حتى 3:00 ص</span></li>
+          <li><strong>حالة المطعم:</strong> <span class="footer-status-pill" id="footerStatusText">مفتوح الآن 🟢</span></li>
+          <li class="delivery-note"><i class="fa-solid fa-motorcycle text-accent"></i> خدمة الدليفري والتوصيل السريع متاحة طوال ساعات العمل!</li>
+        </ul>
+      </div>
+
+      <!-- 3. أرقام الاتصال والتوصيل والواتساب -->
+      <div class="footer-col" id="footerContactsCol">
+        <h4 class="footer-heading"><i class="fa-solid fa-phone-volume text-accent"></i> أرقام الهاتف والتوصيل</h4>
+        <ul class="footer-info-list phone-links-footer" id="footerPhoneLinks">
+          <!-- يتم توليدها ديناميكياً من config.js -->
+        </ul>
+      </div>
+
+      <!-- 4. وسائل وطرق الدفع المعتمدة -->
+      <div class="footer-col" id="footerPaymentsCol">
+        <h4 class="footer-heading"><i class="fa-solid fa-wallet text-accent"></i> طرق الدفع المتاحة</h4>
+        <p class="payment-desc">نقدم لكم خيارات دفع سريعة وآمنة عند الاستلام أو عبر المحافظ الإلكترونية:</p>
+        <div class="payment-methods-icons" id="footerPaymentMethods">
+          <!-- يتم توليدها ديناميكياً من config.js -->
+        </div>
+      </div>
+    </div>
+
+    <!-- الشريط السفلي للحقوق -->
+    <div class="footer-bottom">
+      <div class="container footer-bottom-inner" id="footerBottomInner">
+        <p id="footerCopyright">© 2026 جميع الحقوق محفوظة.</p>
+        <p class="credits" id="footerCredits">صُممت القائمة بتجربة مستخدم عصرية وسريعة ⚡</p>
+        <div class="footer-admin-link-wrap" style="margin-top: 0.75rem;">
+          <a href="admin.html" class="admin-dashboard-btn" style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; color: #9ca3af; text-decoration: none; padding: 5px 14px; border-radius: 9999px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); transition: all 0.2s;" onmouseover="this.style.color='#ff5722'; this.style.borderColor='rgba(255,87,34,0.4)';" onmouseout="this.style.color='#9ca3af'; this.style.borderColor='rgba(255,255,255,0.1)';">
+            <i class="fa-solid fa-sliders"></i>
+            <span>لوحة التحكم الإدارية (Admin POS)</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </footer>
+  </div><!-- /.mobile-app-shell -->
+
+  <!-- نافذة المعاينة السريعة للمنتج (Quick View Modal) -->
+  <div class="modal-backdrop" id="quickViewModal" onclick="closeQuickView()" aria-hidden="true">
+    <div class="modal-dialog" onclick="event.stopPropagation()">
+      <button class="modal-close-btn" id="modalCloseBtn" onclick="closeQuickView()" aria-label="إغلاق النافذة">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="modal-content-body" id="modalContentBody">
+        <!-- يتم حقن التفاصيل هنا برمجياً -->
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة الاختيار الفوري والمباشر للحجم والكمية (Direct Fast Size & Quantity Modal) -->
+  <div class="modal-backdrop direct-size-modal-backdrop" id="directSizeModal" onclick="closeDirectSizeModal()" aria-hidden="true">
+    <div class="direct-size-dialog" onclick="event.stopPropagation()">
+      <div class="direct-size-header">
+        <div class="direct-size-title-group">
+          <span class="direct-size-tag"><i class="fa-solid fa-arrows-split-up-and-left"></i> خيارات الأحجام</span>
+          <h3 class="direct-size-product-name" id="directSizeProductName">اسم الصنف</h3>
+          <p class="direct-size-product-desc" id="directSizeProductDesc">اختر الحجم المفضل ليتم إضافته مباشرة إلى طلبك ⚡</p>
+        </div>
+        <button type="button" class="direct-size-close-btn" onclick="closeDirectSizeModal()" aria-label="إغلاق النافذة">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="direct-size-body">
+        <!-- محدد الكمية أولاً قبل الضغط على الحجم -->
+        <div class="direct-size-quantity-box">
+          <span class="direct-size-qty-label"><i class="fa-solid fa-cubes-stacked text-accent"></i> الكمية المطلوبة:</span>
+          <div class="direct-size-qty-stepper">
+            <button type="button" class="stepper-btn" onclick="changeDirectSizeQty(-1)" aria-label="تقليل الكمية">
+              <i class="fa-solid fa-minus"></i>
+            </button>
+            <span class="stepper-val" id="directSizeQtyVal">1</span>
+            <button type="button" class="stepper-btn" onclick="changeDirectSizeQty(1)" aria-label="زيادة الكمية">
+              <i class="fa-solid fa-plus"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- أزرار الأحجام الفورية -->
+        <label class="direct-size-label">
+          <i class="fa-solid fa-hand-pointer text-accent"></i> اضغط على الحجم المطلوب للإضافة الفورية إلى السلة ⚡
+        </label>
+        <div class="direct-size-options-grid" id="directSizeOptionsGrid">
+          <!-- يتم توليد أزرار الأحجام برمجياً بنقرة واحدة -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- الدرج الجانبي لسلة الطلبات (Cart Drawer) -->
+  <div class="cart-drawer-backdrop" id="cartDrawerBackdrop" onclick="toggleCartDrawer(false)"></div>
+  <aside class="cart-drawer" id="cartDrawer" aria-label="سلة المشتريات">
+    <div class="cart-drawer-header">
+      <div class="cart-drawer-title">
+        <i class="fa-solid fa-bag-shopping text-accent"></i>
+        <span id="cartDrawerTitle">سلة طلباتك</span>
+        <span class="cart-items-counter" id="drawerItemsCount">(0)</span>
+      </div>
+      <button class="cart-close-btn" id="cartCloseBtn" onclick="toggleCartDrawer(false)" aria-label="إغلاق السلة">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <!-- قائمة عناصر السلة -->
+    <div class="cart-items-list" id="cartItemsList">
+      <!-- يتم حقن الأصناف المضافة هنا -->
+    </div>
+
+    <!-- تذييل السلة ونموذج تفاصيل الطلب والدفع والمجموع -->
+    <div class="cart-drawer-footer" id="cartDrawerFooter">
+      
+      <!-- قسم تفاصيل استلام الطلب والدفع المخصص لرسالة واتساب -->
+      <div class="cart-checkout-form" id="cartCheckoutForm">
+        <h5 class="checkout-form-title">
+          <i class="fa-solid fa-clipboard-list text-accent"></i> تفاصيل استلام الطلب والدفع
+        </h5>
+
+        <!-- 1. تحديد نوع الطلب: دليفري أو استلام من المطعم -->
+        <div class="form-field-block">
+          <label class="form-field-label">نوع الطلب:</label>
+          <div class="order-type-toggle" id="orderTypeToggle">
+            <button type="button" class="order-type-btn active" data-type="delivery">
+              <i class="fa-solid fa-motorcycle"></i> دليفري (توصيل)
+            </button>
+            <button type="button" class="order-type-btn" data-type="pickup">
+              <i class="fa-solid fa-shop"></i> استلام من المطعم
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. في حال اختيار دليفري: ظهور خانة كتابة العنوان بالتفصيل -->
+        <div class="form-field-block" id="deliveryAddressBlock">
+          <label for="orderAddressInput" class="form-field-label">
+            <i class="fa-solid fa-location-dot text-accent"></i> عنوان التوصيل بالتفصيل <span class="required-star">*</span>:
+          </label>
+          <textarea 
+            id="orderAddressInput" 
+            class="order-form-input textarea-address" 
+            rows="2" 
+            placeholder="اكتب المنطقة، اسم الشارع، رقم العمارة، رقم الشقة، علامة مميزة..."
+          ></textarea>
+        </div>
+
+        <!-- 3. في حال اختيار استلام من المطعم: ظهور خانة ميعاد استلام الطلب -->
+        <div class="form-field-block" id="pickupTimeBlock" style="display: none;">
+          <label for="orderPickupTimeInput" class="form-field-label">
+            <i class="fa-regular fa-clock text-accent"></i> ميعاد استلام الطلب من المطعم <span class="required-star">*</span>:
+          </label>
+          <div class="quick-pickup-times" id="quickPickupTimes">
+            <button type="button" class="pickup-chip active" data-time="خلال 20-30 دقيقة">خلال 20-30 دقيقة</button>
+            <button type="button" class="pickup-chip" data-time="خلال 45 دقيقة">خلال 45 دقيقة</button>
+            <button type="button" class="pickup-chip" data-time="خلال ساعة">خلال ساعة</button>
+          </div>
+          <input 
+            type="text" 
+            id="orderPickupTimeInput" 
+            class="order-form-input mt-1" 
+            placeholder="أو اكتب وقتاً محدداً (مثلاً: الساعة 8:30 مساءً)" 
+            value="خلال 20-30 دقيقة"
+          >
+        </div>
+
+        <!-- 4. تحديد طريقة الدفع: كاش، فودافون كاش، انستا باي -->
+        <div class="form-field-block">
+          <label class="form-field-label">طريقة الدفع:</label>
+          <div class="payment-method-toggle" id="paymentMethodToggle">
+            <button type="button" class="payment-method-btn active" data-payment="نقداً عند الاستلام">
+              <i class="fa-solid fa-money-bill-wave"></i> كاش
+            </button>
+            <button type="button" class="payment-method-btn" data-payment="فودافون كاش">
+              <i class="fa-solid fa-mobile-screen-button"></i> فودافون كاش
+            </button>
+            <button type="button" class="payment-method-btn" data-payment="انستا باي">
+              <i class="fa-solid fa-bolt"></i> انستا باي
+            </button>
+          </div>
+        </div>
+
+        <!-- 5. اسم العميل (اختياري) -->
+        <div class="form-field-block">
+          <label for="orderCustomerNameInput" class="form-field-label">اسم العميل (اختياري):</label>
+          <input 
+            type="text" 
+            id="orderCustomerNameInput" 
+            class="order-form-input" 
+            placeholder="اكتب اسمك لتسجيل الطلب باسمك"
+          >
+        </div>
+      </div>
+
+      <!-- ملخص السعر والمجموع -->
+      <div class="cart-summary-row">
+        <span>المجموع الفرعي:</span>
+        <span class="summary-val" id="drawerSubtotal">0.00 ج.م</span>
+      </div>
+      <div class="cart-total-row">
+        <span class="total-label">المبلغ الإجمالي:</span>
+        <span class="total-amount" id="drawerGrandTotal">0.00 ج.م</span>
+      </div>
+
+      <div class="cart-actions-group">
+        <button class="checkout-whatsapp-btn" id="checkoutWhatsappBtn">
+          <i class="fa-brands fa-whatsapp"></i>
+          <span>إرسال الطلب عبر واتساب</span>
+        </button>
+        <button class="clear-cart-btn" id="clearCartBtn">
+          <i class="fa-solid fa-trash-can"></i> إفراغ السلة
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- رسالة التنبيه العائمة (Toast Notification) -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- زر الصعود للأعلى السلس -->
+  <button class="scroll-top-btn" id="scrollTopBtn" aria-label="الصعود لأعلى الصفحة">
+    <i class="fa-solid fa-arrow-up"></i>
+  </button>
+
+  <!-- ملف الإعدادات والبيانات الموحد للاستمبة (config.js) -->
+  <script src="config.js"></script>
+  <script>
+    if (typeof RESTAURANT_CONFIG === 'undefined') {
+      var fallbackConfig = document.createElement('script');
+      fallbackConfig.src = 'js/config.js';
+      document.head.appendChild(fallbackConfig);
+    }
+  </script>
+
+  <!-- ملف المنطق البرمجي التفاعلي (app.js) -->
+  <script src="app.js"></script>
+  <script>
+    if (typeof initApp === 'undefined') {
+      var fallbackScript = document.createElement('script');
+      fallbackScript.src = 'js/app.js';
+      document.body.appendChild(fallbackScript);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,1600 @@
+/**
+ * ================================================================================================
+ * 👑 استمبة منيو المطاعم الذكية | Smart Restaurant Menu Template
+ * ملف التحكم التفاعلي الرئيسي: app.js
+ * ================================================================================================
+ * يقرأ هذا الملف كافة البيانات من (config.js) ويقوم بتوليد واجهة المنيو بالكامل ديناميكياً:
+ * - الهيدر والشعار واسم المطعم ومواعيد العمل وأزرار التواصل.
+ * - نافذة أرقام الهواتف والخط الساخن.
+ * - شريط الفلاتر السريعة.
+ * - شبكة أزرار التصنيفات مع الصور والعدادات التلقائية.
+ * - بطاقات الأصناف المستطيلة المدمجة مع دعم حالة التوفر (متوفر / نفدت الكمية).
+ * - تفاصيل تذييل الصفحة (Footer) وطرق الدفع المعتمدة وحقوق النشر.
+ * - سلة الطلبات التفاعلية والتصدير الفوري للطلب عبر واتساب بالعملة المحددة.
+ * ================================================================================================
+ */
+
+// ==========================================================================
+// 1. استدعاء ملف الإعدادات والبيانات (Load Configuration)
+// يدعم القراءة المباشرة من التخزين المحلي (localStorage) للوحة التحكم أو ملف config.js
+// ==========================================================================
+function loadActiveConfig() {
+  try {
+    const localSaved = localStorage.getItem("restaurant_custom_config");
+    if (localSaved) {
+      const parsed = JSON.parse(localSaved);
+      if (parsed && parsed.restaurant && parsed.menuItems) {
+        return parsed;
+      }
+    }
+  } catch (e) {
+    console.warn("تعذر قراءة الإعدادات المخصصة من localStorage:", e);
+  }
+  return (typeof window !== "undefined" && window.RESTAURANT_CONFIG) 
+    ? window.RESTAURANT_CONFIG 
+    : (typeof RESTAURANT_CONFIG !== "undefined" ? RESTAURANT_CONFIG : null);
+}
+
+const CONFIG = loadActiveConfig();
+
+// التأكد من توفر البيانات الأساسية أو تطبيق قيم افتراضية آمنة
+const RESTAURANT = (CONFIG && CONFIG.restaurant) ? CONFIG.restaurant : {
+  name: "اسم المطعم",
+  nameEn: "Restaurant Name",
+  tagline: "أشهى المأكولات والوجبات الطازجة 👑",
+  description: "أهلاً بكم في مطعمنا، يسعدنا تقديم أفضل وأشهى الوجبات.",
+  currency: "ج.م",
+  currencyFull: "جنيه مصري",
+  logo: { type: "svg", fallbackSvg: `<svg viewBox="0 0 24 24" fill="currentColor" width="36" height="36"><path d="M12 2L2 22h20L12 2z"/></svg>` },
+  announcement: { enabled: true, openText: "المطعم مفتوح الآن لاستقبال طلباتكم 🟢", closedText: "المطعم مغلق الآن 🔴" },
+  schedule: { displayHours: "يومياً من 11:00 ص حتى 3:00 ص", openHour: 11, closeHour: 3, isOvernight: true },
+  contact: { whatsappOrderNumber: "201030104997", whatsappDisplay: "01030104997", facebookUrl: "", phoneNumbers: [] },
+  footer: { copyright: "© 2026 جميع الحقوق محفوظة.", credits: "منيو تفاعلي ذكي ⚡" }
+};
+
+const SCHEDULE_CONFIG = RESTAURANT.schedule;
+const CURRENCY = RESTAURANT.currency || "ج.م";
+const CURRENCY_FULL = RESTAURANT.currencyFull || "جنيه مصري";
+const menuData = (CONFIG && CONFIG.menuItems) ? CONFIG.menuItems : [];
+const CATEGORIES = (CONFIG && CONFIG.categories) ? CONFIG.categories : [
+  { id: "all", name: "جميع الأصناف", image: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80" }
+];
+
+// إنشاء خريطة أسماء الأقسام بالعربية ديناميكياً
+const categoryNames = {};
+CATEGORIES.forEach(cat => {
+  categoryNames[cat.id] = cat.name;
+});
+
+// ==========================================================================
+// 2. حالة التطبيق اللحظية (Application State)
+// ==========================================================================
+const state = {
+  currentCategory: "all",
+  searchQuery: "",
+  activeDietFilter: "all",
+  sortBy: "default",
+  cart: [],
+  orderType: (CONFIG && CONFIG.orderOptions && CONFIG.orderOptions.defaultType) ? CONFIG.orderOptions.defaultType : "delivery",
+  paymentMethod: (CONFIG && CONFIG.paymentMethods && CONFIG.paymentMethods.length > 0) ? CONFIG.paymentMethods[0].name : "نقداً عند الاستلام",
+  pickupTime: (CONFIG && CONFIG.orderOptions && CONFIG.orderOptions.pickupTimes && CONFIG.orderOptions.pickupTimes.length > 0) ? CONFIG.orderOptions.pickupTimes[0] : "خلال 20-30 دقيقة"
+};
+
+// حاوية عناصر واجهة المستخدم (DOM References)
+const DOM = {};
+
+function initDOM() {
+  DOM.header = document.getElementById("siteHeader");
+  DOM.productsGrid = document.getElementById("productsGrid");
+  DOM.emptyState = document.getElementById("emptyState");
+  DOM.resultsCountBadge = document.getElementById("resultsCountBadge");
+  DOM.currentSectionTitle = document.getElementById("currentSectionTitle");
+  DOM.categoryTabs = document.querySelectorAll(".category-tab");
+  DOM.dietPills = document.querySelectorAll(".diet-filter-pill");
+  DOM.searchInput = document.getElementById("menuSearchInput");
+  DOM.clearSearchBtn = document.getElementById("clearSearchBtn");
+  DOM.searchFocusBtn = document.getElementById("searchFocusBtn");
+  DOM.priceSortSelect = document.getElementById("priceSortSelect");
+  DOM.resetSearchBtn = document.getElementById("resetSearchBtn");
+  
+  DOM.statusIndicator = document.getElementById("restaurantStatusIndicator");
+  DOM.statusDot = document.getElementById("statusDot");
+  DOM.statusText = document.getElementById("statusText");
+  DOM.footerStatusText = document.getElementById("footerStatusText");
+  
+  DOM.cartTriggerBtn = document.getElementById("cartTriggerBtn");
+  DOM.floatingCartBtn = document.getElementById("floatingCartBtn");
+  DOM.cartDrawer = document.getElementById("cartDrawer");
+  DOM.cartDrawerBackdrop = document.getElementById("cartDrawerBackdrop");
+  DOM.cartCloseBtn = document.getElementById("cartCloseBtn");
+  DOM.cartCountBadge = document.getElementById("cartCountBadge");
+  DOM.cartTotalPreview = document.getElementById("cartTotalPreview");
+  DOM.drawerItemsCount = document.getElementById("drawerItemsCount");
+  DOM.cartItemsList = document.getElementById("cartItemsList");
+  DOM.drawerSubtotal = document.getElementById("drawerSubtotal");
+  DOM.drawerGrandTotal = document.getElementById("drawerGrandTotal");
+  DOM.checkoutWhatsappBtn = document.getElementById("checkoutWhatsappBtn");
+  DOM.clearCartBtn = document.getElementById("clearCartBtn");
+
+  DOM.orderTypeBtns = document.querySelectorAll(".order-type-btn");
+  DOM.deliveryAddressBlock = document.getElementById("deliveryAddressBlock");
+  DOM.pickupTimeBlock = document.getElementById("pickupTimeBlock");
+  DOM.orderAddressInput = document.getElementById("orderAddressInput");
+  DOM.orderPickupTimeInput = document.getElementById("orderPickupTimeInput");
+  DOM.pickupChips = document.querySelectorAll(".pickup-chip");
+  DOM.paymentMethodBtns = document.querySelectorAll(".payment-method-btn");
+  DOM.orderCustomerNameInput = document.getElementById("orderCustomerNameInput");
+  
+  DOM.quickViewModal = document.getElementById("quickViewModal");
+  DOM.modalCloseBtn = document.getElementById("modalCloseBtn");
+  DOM.modalContentBody = document.getElementById("modalContentBody");
+
+  DOM.callPopupBtn = document.getElementById("callPopupBtn");
+  DOM.phoneModal = document.getElementById("phoneModal");
+  DOM.phoneModalCloseBtn = document.getElementById("phoneModalCloseBtn");
+
+  DOM.toastContainer = document.getElementById("toastContainer");
+  DOM.scrollTopBtn = document.getElementById("scrollTopBtn");
+}
+
+// ==========================================================================
+// 3. التوليد الديناميكي لكافة أقسام الصفحة من ملف البيانات (Dynamic Rendering)
+// ==========================================================================
+
+// توليد الهيدر والشعار وهوية المطعم
+function renderBrandAndHeader() {
+  // تحديث عنوان الصفحة في المتصفح
+  document.title = `${RESTAURANT.name} | ${RESTAURANT.tagline || 'قائمة الطعام'}`;
+
+  // تحديث الشعار
+  const logoBox = document.getElementById("logoContainer");
+  if (logoBox) {
+    if (RESTAURANT.logo && RESTAURANT.logo.type === "image" && RESTAURANT.logo.imageUrl) {
+      logoBox.innerHTML = `
+        <img 
+          src="${RESTAURANT.logo.imageUrl}" 
+          alt="${RESTAURANT.name}" 
+          style="width: 100%; height: 100%; object-fit: cover; border-radius: inherit;" 
+          onerror="this.outerHTML='${RESTAURANT.logo.fallbackSvg || ''}';"
+        >
+      `;
+    } else if (RESTAURANT.logo && RESTAURANT.logo.fallbackSvg) {
+      logoBox.innerHTML = RESTAURANT.logo.fallbackSvg;
+    }
+  }
+
+  // اسم المطعم والشعار
+  const nameEl = document.getElementById("heroRestaurantName");
+  if (nameEl) nameEl.textContent = RESTAURANT.name;
+
+  const taglineEl = document.getElementById("heroRestaurantTagline");
+  if (taglineEl) taglineEl.textContent = RESTAURANT.tagline;
+
+  const cartTitle = document.getElementById("cartDrawerTitle");
+  if (cartTitle) cartTitle.textContent = `سلة طلباتك - ${RESTAURANT.name}`;
+
+  // ساعات العمل
+  const hoursEl = document.getElementById("heroWorkingHoursText");
+  if (hoursEl) hoursEl.textContent = `ساعات العمل: ${SCHEDULE_CONFIG.displayHours}`;
+
+  // أزرار التواصل السريع أعلى الصفحة
+  const actionsContainer = document.getElementById("heroActionsContainer");
+  if (actionsContainer) {
+    let actionsHtml = `
+      <button class="hero-action-pill call-pill" onclick="togglePhoneModal(true)" aria-label="أرقام الهاتف والاتصال">
+        <i class="fa-solid fa-phone"></i>
+        <span>اتصل بنا</span>
+      </button>
+      <a href="https://wa.me/${RESTAURANT.contact.whatsappOrderNumber}" target="_blank" class="hero-action-pill wa-pill" aria-label="واتساب">
+        <i class="fa-brands fa-whatsapp text-whatsapp"></i>
+        <span dir="ltr">${RESTAURANT.contact.whatsappDisplay}</span>
+      </a>
+    `;
+
+    if (RESTAURANT.contact.facebookUrl) {
+      actionsHtml += `
+        <a href="${RESTAURANT.contact.facebookUrl}" target="_blank" class="hero-action-pill fb-pill" aria-label="فيسبوك">
+          <i class="fa-brands fa-facebook-f text-fb"></i>
+          <span>فيسبوك</span>
+        </a>
+      `;
+    }
+
+    if (RESTAURANT.contact.instagramUrl) {
+      actionsHtml += `
+        <a href="${RESTAURANT.contact.instagramUrl}" target="_blank" class="hero-action-pill" style="background:rgba(225,48,108,0.15); border-color:rgba(225,48,108,0.35); color:#f43f5e;" aria-label="إنستجرام">
+          <i class="fa-brands fa-instagram"></i>
+          <span>إنستجرام</span>
+        </a>
+      `;
+    }
+
+    actionsContainer.innerHTML = actionsHtml;
+  }
+}
+
+// توليد أرقام الاتصال بنافذة المودال المنبثقة
+function renderPhoneModal() {
+  const titleEl = document.getElementById("phoneModalTitle");
+  if (titleEl) titleEl.textContent = `اتصل بمطعم ${RESTAURANT.name}`;
+
+  const numbersList = document.getElementById("phoneNumbersList");
+  if (numbersList) {
+    let listHtml = "";
+
+    if (RESTAURANT.contact.phoneNumbers && RESTAURANT.contact.phoneNumbers.length > 0) {
+      RESTAURANT.contact.phoneNumbers.forEach(p => {
+        listHtml += `
+          <a href="tel:${p.number}" class="phone-item-btn">
+            <span class="phone-label"><i class="${p.icon || 'fa-solid fa-phone'}"></i> ${p.label}:</span>
+            <span class="phone-val" dir="ltr">${p.number}</span>
+          </a>
+        `;
+      });
+    }
+
+    listHtml += `
+      <a href="https://wa.me/${RESTAURANT.contact.whatsappOrderNumber}" target="_blank" class="phone-item-btn whatsapp-item">
+        <span class="phone-label"><i class="fa-brands fa-whatsapp"></i> طلبات واتساب:</span>
+        <span class="phone-val" dir="ltr">${RESTAURANT.contact.whatsappDisplay}</span>
+      </a>
+    `;
+
+    numbersList.innerHTML = listHtml;
+  }
+}
+
+// توليد أشرطة الفلاتر السريعة
+function renderQuickFilters() {
+  const container = document.getElementById("quickFiltersRow");
+  if (container && CONFIG && CONFIG.quickFilters) {
+    container.innerHTML = CONFIG.quickFilters.map((f, idx) => `
+      <button 
+        class="diet-filter-pill ${idx === 0 ? 'active' : ''}" 
+        data-filter="${f.id}" 
+        onclick="selectFilter('${f.id}')"
+      >
+        ${f.icon ? `<i class="${f.icon}"></i> ` : ''}${f.name}
+      </button>
+    `).join("");
+  }
+}
+
+// توليد شبكة أزرار التصنيفات الكاملة
+function renderCategoriesNav() {
+  const track = document.getElementById("categoriesTrack");
+  if (track) {
+    track.innerHTML = CATEGORIES.map((cat, idx) => {
+      const count = cat.id === "all" 
+        ? menuData.length 
+        : menuData.filter(item => item.category === cat.id).length;
+
+      return `
+        <button 
+          class="category-tab ${idx === 0 ? 'active' : ''}" 
+          data-category="${cat.id}" 
+          onclick="selectCategory('${cat.id}')" 
+          aria-label="عرض ${cat.name}"
+        >
+          <img src="${cat.image}" alt="${cat.name}" class="cat-tab-thumb" loading="lazy">
+          <span class="tab-title">${cat.name}</span>
+          <span class="tab-count" id="count-${cat.id}">${count}</span>
+        </button>
+      `;
+    }).join("");
+  }
+}
+
+// توليد خيارات سلة الطلبات (أوقات الاستلام وطرق الدفع)
+function renderCartDrawerOptions() {
+  // أوقات الاستلام
+  const timesBox = document.getElementById("quickPickupTimes");
+  if (timesBox && CONFIG && CONFIG.orderOptions && CONFIG.orderOptions.pickupTimes) {
+    timesBox.innerHTML = CONFIG.orderOptions.pickupTimes.map((time, idx) => `
+      <button type="button" class="pickup-chip ${idx === 0 ? 'active' : ''}" data-time="${time}">${time}</button>
+    `).join("");
+  }
+
+  // طرق الدفع
+  const paymentBox = document.getElementById("paymentMethodToggle");
+  if (paymentBox && CONFIG && CONFIG.paymentMethods) {
+    paymentBox.innerHTML = CONFIG.paymentMethods.map((pm, idx) => `
+      <button type="button" class="payment-method-btn ${idx === 0 ? 'active' : ''}" data-payment="${pm.name}">
+        <i class="${pm.icon}"></i> ${pm.name}
+      </button>
+    `).join("");
+  }
+
+  // نص زر الواتساب بالسلة
+  const checkoutBtnText = document.querySelector("#checkoutWhatsappBtn span");
+  if (checkoutBtnText) {
+    checkoutBtnText.textContent = `إرسال الطلب عبر واتساب (${RESTAURANT.contact.whatsappDisplay})`;
+  }
+}
+
+// توليد تذييل الصفحة (Footer)
+function renderFooter() {
+  // الشعار واسم المطعم في الفوتر
+  const footerLogo = document.getElementById("footerLogo");
+  if (footerLogo) {
+    footerLogo.innerHTML = `
+      <div class="logo-icon-wrap small" style="width: 36px; height: 36px; min-width: 36px; max-width: 36px; display: inline-flex; align-items: center; justify-content: center;">
+        ${RESTAURANT.logo.fallbackSvg || '<i class="fa-solid fa-crown text-accent"></i>'}
+      </div>
+      <h4>${RESTAURANT.name} ${RESTAURANT.nameEn ? `(${RESTAURANT.nameEn})` : ''}</h4>
+    `;
+  }
+
+  // نبذة عن المطعم
+  const aboutEl = document.getElementById("footerAboutText");
+  if (aboutEl) aboutEl.textContent = RESTAURANT.description;
+
+  // روابط السوشيال ميديا
+  const socialBox = document.getElementById("footerSocialLinks");
+  if (socialBox) {
+    let socialHtml = "";
+    if (RESTAURANT.contact.facebookUrl) {
+      socialHtml += `
+        <a href="${RESTAURANT.contact.facebookUrl}" target="_blank" class="social-btn fb-social-btn" aria-label="فيسبوك">
+          <i class="fa-brands fa-facebook-f"></i>
+        </a>
+      `;
+    }
+    socialHtml += `
+      <a href="https://wa.me/${RESTAURANT.contact.whatsappOrderNumber}" target="_blank" class="social-btn wa-social-btn" aria-label="واتساب">
+        <i class="fa-brands fa-whatsapp"></i>
+      </a>
+    `;
+    if (RESTAURANT.contact.instagramUrl) {
+      socialHtml += `
+        <a href="${RESTAURANT.contact.instagramUrl}" target="_blank" class="social-btn" style="color:#f43f5e;" aria-label="إنستجرام">
+          <i class="fa-brands fa-instagram"></i>
+        </a>
+      `;
+    }
+    socialBox.innerHTML = socialHtml;
+  }
+
+  // ساعات العمل
+  const hoursText = document.getElementById("footerDisplayHoursText");
+  if (hoursText) hoursText.textContent = SCHEDULE_CONFIG.displayHours;
+
+  // أرقام الهواتف والتواصل بالفوتر
+  const phoneLinks = document.getElementById("footerPhoneLinks");
+  if (phoneLinks) {
+    let pListHtml = `
+      <li>
+        <i class="fa-brands fa-whatsapp text-whatsapp"></i> واتساب الطلبات: 
+        <a href="https://wa.me/${RESTAURANT.contact.whatsappOrderNumber}" target="_blank" dir="ltr" class="highlight-contact">${RESTAURANT.contact.whatsappDisplay}</a>
+      </li>
+    `;
+
+    if (RESTAURANT.contact.phoneNumbers && RESTAURANT.contact.phoneNumbers.length > 0) {
+      RESTAURANT.contact.phoneNumbers.forEach(p => {
+        pListHtml += `
+          <li>
+            <i class="${p.icon || 'fa-solid fa-phone'}"></i> ${p.label}: 
+            <a href="tel:${p.number}" dir="ltr">${p.number}</a>
+          </li>
+        `;
+      });
+    }
+
+    if (RESTAURANT.contact.facebookUrl) {
+      pListHtml += `
+        <li>
+          <i class="fa-brands fa-facebook text-fb"></i> فيسبوك: 
+          <a href="${RESTAURANT.contact.facebookUrl}" target="_blank">الصفحة الرسمية</a>
+        </li>
+      `;
+    }
+
+    phoneLinks.innerHTML = pListHtml;
+  }
+
+  // وسائل الدفع المعتمدة
+  const paymentsBox = document.getElementById("footerPaymentMethods");
+  if (paymentsBox && CONFIG && CONFIG.paymentMethods) {
+    paymentsBox.innerHTML = CONFIG.paymentMethods.map(pm => `
+      <span class="pay-badge ${pm.badgeClass || ''}">
+        <i class="${pm.icon}"></i> ${pm.name}
+      </span>
+    `).join("");
+  }
+
+  // حقوق النشر والكريدت
+  const copyrightEl = document.getElementById("footerCopyright");
+  if (copyrightEl && RESTAURANT.footer) copyrightEl.textContent = RESTAURANT.footer.copyright;
+
+  const creditsEl = document.getElementById("footerCredits");
+  if (creditsEl && RESTAURANT.footer) creditsEl.textContent = RESTAURANT.footer.credits;
+}
+
+// توليد كافة أجزاء الاستمبة ديناميكياً
+function renderTemplateFromConfig() {
+  renderBrandAndHeader();
+  renderPhoneModal();
+  renderQuickFilters();
+  renderCategoriesNav();
+  renderCartDrawerOptions();
+  renderFooter();
+}
+
+// ==========================================================================
+// 4. منطق ساعات العمل وحالة المطعم (Schedule & Working Hours)
+// ==========================================================================
+function isRestaurantCurrentlyOpen() {
+  const now = new Date();
+  const hour = now.getHours(); // 0 إلى 23
+
+  if (SCHEDULE_CONFIG.isOvernight) {
+    return (hour >= SCHEDULE_CONFIG.openHour || hour < SCHEDULE_CONFIG.closeHour);
+  } else {
+    return (hour >= SCHEDULE_CONFIG.openHour && hour < SCHEDULE_CONFIG.closeHour);
+  }
+}
+
+function updateRestaurantStatus() {
+  const isOpen = isRestaurantCurrentlyOpen();
+  const openText = RESTAURANT.announcement ? RESTAURANT.announcement.openText : "المطعم مفتوح الآن 🟢";
+  const closedText = RESTAURANT.announcement ? RESTAURANT.announcement.closedText : "المطعم مغلق الآن 🔴";
+
+  if (isOpen) {
+    if (DOM.statusIndicator) DOM.statusIndicator.classList.remove("closed");
+    if (DOM.statusDot) DOM.statusDot.classList.remove("closed");
+    if (DOM.statusText) DOM.statusText.textContent = openText;
+    if (DOM.footerStatusText) {
+      DOM.footerStatusText.className = "footer-status-pill open";
+      DOM.footerStatusText.textContent = `مفتوح الآن 🟢 (${SCHEDULE_CONFIG.displayHours})`;
+    }
+  } else {
+    if (DOM.statusIndicator) DOM.statusIndicator.classList.add("closed");
+    if (DOM.statusDot) DOM.statusDot.classList.add("closed");
+    if (DOM.statusText) DOM.statusText.textContent = closedText;
+    if (DOM.footerStatusText) {
+      DOM.footerStatusText.className = "footer-status-pill closed";
+      DOM.footerStatusText.textContent = `مغلق الآن 🔴 (${SCHEDULE_CONFIG.displayHours})`;
+    }
+  }
+}
+
+// تحديث عدادات الأصناف في شريط الفئات
+function updateCategoryCounts() {
+  const countAll = document.getElementById("count-all");
+  if (countAll) countAll.textContent = menuData.length;
+
+  CATEGORIES.forEach(cat => {
+    if (cat.id !== "all") {
+      const el = document.getElementById(`count-${cat.id}`);
+      if (el) {
+        el.textContent = menuData.filter(item => item.category === cat.id).length;
+      }
+    }
+  });
+}
+
+// ==========================================================================
+// 5. التصفية والفرز وعرض البطاقات (Filtering & Rendering)
+// ==========================================================================
+function getFilteredAndSortedProducts() {
+  let list = [...menuData];
+
+  // 1. تصفية الفئة
+  if (state.currentCategory !== "all") {
+    list = list.filter(item => item.category === state.currentCategory);
+  }
+
+  // 2. تصفية الفلاتر السريعة
+  if (state.activeDietFilter !== "all") {
+    list = list.filter(item => item.tags && item.tags.includes(state.activeDietFilter));
+  }
+
+  // 3. تصفية البحث بالاسم أو الوصف
+  if (state.searchQuery.trim() !== "") {
+    const q = state.searchQuery.toLowerCase().trim();
+    list = list.filter(item => 
+      (item.name && item.name.toLowerCase().includes(q)) ||
+      (item.nameEn && item.nameEn.toLowerCase().includes(q)) ||
+      (item.description && item.description.toLowerCase().includes(q))
+    );
+  }
+
+  // 4. الفرز والترتيب
+  switch (state.sortBy) {
+    case "price-asc":
+      list.sort((a, b) => a.price - b.price);
+      break;
+    case "price-desc":
+      list.sort((a, b) => b.price - a.price);
+      break;
+    case "name":
+      list.sort((a, b) => a.name.localeCompare(b.name, "ar"));
+      break;
+    default:
+      break;
+  }
+
+  return list;
+}
+
+// رسم بطاقات الأصناف وتجميع الفئات
+function renderProducts() {
+  const allFiltered = getFilteredAndSortedProducts();
+  const grid = DOM.productsGrid || document.getElementById("productsGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+
+  const emptyState = DOM.emptyState || document.getElementById("emptyState");
+  const countBadge = DOM.resultsCountBadge || document.getElementById("resultsCountBadge");
+
+  if (allFiltered.length === 0) {
+    if (emptyState) emptyState.style.display = "block";
+    if (countBadge) countBadge.textContent = "0 صنف";
+    return;
+  } else {
+    if (emptyState) emptyState.style.display = "none";
+    if (countBadge) countBadge.textContent = `${allFiltered.length} صنف`;
+  }
+
+  const fragment = document.createDocumentFragment();
+
+  // فحص حالة العرض: إذا كانت الفئة الحالية هي "all" يتم عرض جميع الفئات مجمعة
+  if (state.currentCategory === "all") {
+    const subCategories = CATEGORIES.filter(c => c.id !== "all");
+    const renderedIds = new Set();
+
+    subCategories.forEach(cat => {
+      const catProducts = allFiltered.filter(p => p.category === cat.id);
+      if (catProducts.length > 0) {
+        const section = document.createElement("section");
+        section.className = "category-group-section";
+        section.id = `cat-section-${cat.id}`;
+
+        const banner = document.createElement("div");
+        banner.className = "category-section-banner";
+        banner.innerHTML = `
+          <div class="cat-banner-info">
+            <img src="${cat.image}" alt="${cat.name}" class="cat-banner-img" loading="lazy">
+            <h3 class="cat-banner-title">${cat.name}</h3>
+          </div>
+          <span class="cat-banner-count">${catProducts.length} ${catProducts.length === 1 ? 'صنف' : 'أصناف'}</span>
+        `;
+        section.appendChild(banner);
+
+        const list = document.createElement("div");
+        list.className = "category-products-list";
+        catProducts.forEach(item => {
+          renderedIds.add(item.id);
+          list.appendChild(createProductCard(item));
+        });
+        section.appendChild(list);
+
+        fragment.appendChild(section);
+      }
+    });
+
+    // عرض أي أصناف إضافية غير مصنفة أو تابعة للقسم العام لضمان عدم اختفاء أي صنف أبداً
+    const uncategorized = allFiltered.filter(p => !renderedIds.has(p.id));
+    if (uncategorized.length > 0) {
+      const section = document.createElement("section");
+      section.className = "category-group-section";
+      section.id = "cat-section-uncategorized";
+
+      const banner = document.createElement("div");
+      banner.className = "category-section-banner";
+      banner.innerHTML = `
+        <div class="cat-banner-info">
+          <img src="https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80" alt="أصناف متنوعة" class="cat-banner-img" loading="lazy">
+          <h3 class="cat-banner-title">أصناف متنوعة</h3>
+        </div>
+        <span class="cat-banner-count">${uncategorized.length} ${uncategorized.length === 1 ? 'صنف' : 'أصناف'}</span>
+      `;
+      section.appendChild(banner);
+
+      const list = document.createElement("div");
+      list.className = "category-products-list";
+      uncategorized.forEach(item => {
+        list.appendChild(createProductCard(item));
+      });
+      section.appendChild(list);
+
+      fragment.appendChild(section);
+    }
+  } else {
+    // عرض فئة محددة فقط
+    const cat = CATEGORIES.find(c => c.id === state.currentCategory) || {
+      id: state.currentCategory,
+      name: categoryNames[state.currentCategory] || "أصناف مختارة",
+      image: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80"
+    };
+
+    const section = document.createElement("section");
+    section.className = "category-group-section";
+
+    const banner = document.createElement("div");
+    banner.className = "category-section-banner";
+    banner.innerHTML = `
+      <div class="cat-banner-info">
+        <img src="${cat.image}" alt="${cat.name}" class="cat-banner-img" loading="lazy">
+        <h3 class="cat-banner-title">${cat.name}</h3>
+      </div>
+      <span class="cat-banner-count">${allFiltered.length} ${allFiltered.length === 1 ? 'صنف' : 'أصناف'}</span>
+    `;
+    section.appendChild(banner);
+
+    const list = document.createElement("div");
+    list.className = "category-products-list";
+    allFiltered.forEach(item => {
+      list.appendChild(createProductCard(item));
+    });
+    section.appendChild(list);
+
+    fragment.appendChild(section);
+  }
+
+  grid.appendChild(fragment);
+}
+
+// دالة إنشاء بطاقة الصنف المستطيلة المدمجة للموبايل
+function createProductCard(item) {
+  const isAvailable = item.isAvailable !== false;
+  const hasSizes = !!(item.hasSizes && item.sizes && item.sizes.length > 0);
+  const minPrice = hasSizes ? Math.min(...item.sizes.map(s => Number(s.price) || 0)) : Number(item.price);
+
+  const card = document.createElement("article");
+  card.className = `product-card-rect ${!isAvailable ? 'is-sold-out' : ''}`;
+  card.setAttribute("data-id", item.id);
+  
+  // إذا كان الصنف متعدد الأحجام، الضغط على الكارت يفتح فوراً محدد الأحجام والكمية المباشر
+  if (hasSizes) {
+    card.setAttribute("onclick", `openDirectSizeModal('${item.id}')`);
+  } else {
+    card.setAttribute("onclick", `openQuickView('${item.id}')`);
+  }
+
+  let badgesHtml = "";
+  if (!isAvailable) {
+    badgesHtml += `<span class="badge-tag sold-out"><i class="fa-solid fa-ban"></i> نفدت الكمية</span>`;
+  }
+  if (hasSizes) {
+    badgesHtml += `<span class="badge-has-sizes"><i class="fa-solid fa-layer-group"></i> ${item.sizes.length} أحجام</span>`;
+  }
+  if (item.tags && item.tags.includes("bestseller")) {
+    badgesHtml += `<span class="badge-tag bestseller"><i class="fa-solid fa-star"></i> الأكثر طلباً</span>`;
+  }
+  if (item.tags && item.tags.includes("spicy")) {
+    badgesHtml += `<span class="badge-tag spicy"><i class="fa-solid fa-pepper-hot"></i> حار</span>`;
+  }
+  if (item.tags && item.tags.includes("family")) {
+    badgesHtml += `<span class="badge-tag family"><i class="fa-solid fa-users"></i> عائلي</span>`;
+  }
+  if (item.tags && item.tags.includes("new")) {
+    badgesHtml += `<span class="badge-tag new"><i class="fa-solid fa-sparkles"></i> جديد</span>`;
+  }
+
+  let addBtnHtml = "";
+  if (!isAvailable) {
+    addBtnHtml = `<button class="card-rect-add-btn sold-out" disabled onclick="event.stopPropagation();" aria-label="نفدت الكمية">
+         <i class="fa-solid fa-ban"></i>
+         <span>نفد</span>
+       </button>`;
+  } else if (hasSizes) {
+    addBtnHtml = `<button class="card-rect-add-btn" onclick="event.stopPropagation(); openDirectSizeModal('${item.id}');" aria-label="اختر حجم ${item.name}">
+         <i class="fa-solid fa-plus"></i>
+         <span>إضافة</span>
+       </button>`;
+  } else {
+    addBtnHtml = `<button class="card-rect-add-btn" onclick="event.stopPropagation(); addToCart('${item.id}', null, 1, event);" aria-label="إضافة ${item.name} للطلب">
+         <i class="fa-solid fa-plus"></i>
+         <span>إضافة</span>
+       </button>`;
+  }
+
+  const priceHtml = hasSizes
+    ? `<div class="card-rect-price-col">
+         <span class="price-from-txt">يبدأ من</span>
+         <div class="card-rect-price-row" style="margin-top:0;">
+           <span class="price-val">${minPrice.toFixed(0)}</span>
+           <span class="price-cur">${CURRENCY}</span>
+         </div>
+       </div>`
+    : `<div class="card-rect-price-row">
+         <span class="price-val">${minPrice.toFixed(0)}</span>
+         <span class="price-cur">${CURRENCY}</span>
+         <span class="card-rect-click-hint">اضغط للمكونات 👈</span>
+       </div>`;
+
+  card.innerHTML = `
+    <!-- الجانب الأيمن: صورة الصنف المربعة المصغرة -->
+    <div class="card-rect-media">
+      <img 
+        src="${item.image}" 
+        alt="${item.name}" 
+        class="card-rect-img" 
+        loading="lazy" 
+        onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'100\\' height=\\'100\\'><rect fill=\\'%231f1f2a\\' width=\\'100\\' height=\\'100\\'/><text fill=\\'%23ff5722\\' font-size=\\'24\\' x=\\'50%\\' y=\\'55%\\' text-anchor=\\'middle\\'>🍽️</text></svg>';"
+      >
+      <span class="card-rect-info-hint" title="انقر لعرض المكونات"><i class="fa-solid fa-info"></i></span>
+    </div>
+
+    <!-- الوسط: الاسم والشارات والسعر بالعملة المحددة -->
+    <div class="card-rect-content">
+      <div class="card-rect-header">
+        <h4 class="card-rect-title">${item.name}</h4>
+        ${badgesHtml ? `<div class="card-rect-badges">${badgesHtml}</div>` : ''}
+      </div>
+      ${priceHtml}
+    </div>
+
+    <!-- الجانب الأيسر: زر الإضافة السريع للسلة -->
+    <div class="card-rect-footer">
+      ${addBtnHtml}
+    </div>
+  `;
+
+  return card;
+}
+
+// ==========================================================================
+// 6. دوال التفاعل مع التصنيفات والفلاتر (Category & Filter Selection)
+// ==========================================================================
+function selectCategory(catId) {
+  state.currentCategory = catId;
+  const tabs = document.querySelectorAll(".category-tab");
+  tabs.forEach(t => {
+    t.classList.toggle("active", t.getAttribute("data-category") === catId);
+  });
+  const titleEl = DOM.currentSectionTitle || document.getElementById("currentSectionTitle");
+  if (titleEl) {
+    titleEl.textContent = categoryNames[catId] || "قائمة الأصناف";
+  }
+  renderProducts();
+}
+window.selectCategory = selectCategory;
+
+function selectFilter(filterName) {
+  state.activeDietFilter = filterName;
+  const pills = document.querySelectorAll(".diet-filter-pill");
+  pills.forEach(p => {
+    p.classList.toggle("active", p.getAttribute("data-filter") === filterName);
+  });
+  renderProducts();
+}
+window.selectFilter = selectFilter;
+
+// ==========================================================================
+// 7. إدارة سلة الطلبات (Cart Management)
+// ==========================================================================
+function addToCart(productId, sizeObj = null, quantity = 1, event = null) {
+  if (event && event.stopPropagation) event.stopPropagation();
+
+  const item = menuData.find(p => p.id === productId);
+  if (!item) return;
+
+  if (item.isAvailable === false) {
+    showToast("عذراً، هذا الصنف نفدت كميته حالياً ⚠️", "info");
+    return;
+  }
+
+  // إذا كان الصنف متعدد الأحجام ولم يتم تحديد الحجم، نفتح فوراً نافذة الأحجام والكمية المباشرة
+  if (item.hasSizes && item.sizes && item.sizes.length > 0 && !sizeObj) {
+    openDirectSizeModal(productId);
+    return;
+  }
+
+  const sizeName = sizeObj ? sizeObj.name : "";
+  const itemPrice = sizeObj ? Number(sizeObj.price) : Number(item.price);
+  const cartKey = sizeName ? `${productId}__${sizeName}` : productId;
+  const qtyToAdd = Math.max(1, parseInt(quantity) || 1);
+
+  const existing = state.cart.find(c => (c.cartKey === cartKey || (!sizeName && c.id === productId && !c.sizeName)));
+  if (existing) {
+    existing.quantity += qtyToAdd;
+  } else {
+    state.cart.push({
+      cartKey: cartKey,
+      id: item.id,
+      name: item.name,
+      sizeName: sizeName,
+      price: itemPrice,
+      image: item.image,
+      quantity: qtyToAdd
+    });
+  }
+
+  saveCartToStorage();
+  updateCartUI();
+
+  const floatingBtn = DOM.floatingCartBtn || document.getElementById("floatingCartBtn");
+  if (floatingBtn) {
+    floatingBtn.classList.add("cart-bump");
+    setTimeout(() => floatingBtn.classList.remove("cart-bump"), 350);
+  }
+
+  const sizeTxt = sizeName ? ` (${sizeName})` : "";
+  const qtyTxt = qtyToAdd > 1 ? ` [الكمية: ${qtyToAdd}]` : "";
+  showToast(`تمت إضافة "${item.name}${sizeTxt}${qtyTxt}" إلى السلة بنجاح 🛍️`);
+}
+
+function updateCartItemQty(cartKey, change) {
+  const index = state.cart.findIndex(c => (c.cartKey === cartKey || c.id === cartKey));
+  if (index === -1) return;
+
+  state.cart[index].quantity += change;
+
+  if (state.cart[index].quantity <= 0) {
+    state.cart.splice(index, 1);
+  }
+
+  saveCartToStorage();
+  updateCartUI();
+}
+
+function removeCartItem(cartKey) {
+  state.cart = state.cart.filter(c => !(c.cartKey === cartKey || c.id === cartKey));
+  saveCartToStorage();
+  updateCartUI();
+  showToast("تم حذف الصنف من السلة", "info");
+}
+
+function clearCart() {
+  if (state.cart.length === 0) return;
+  state.cart = [];
+  saveCartToStorage();
+  updateCartUI();
+  showToast("تم إفراغ سلة الطلبات");
+}
+
+function updateCartUI() {
+  const totalCount = state.cart.reduce((sum, item) => sum + item.quantity, 0);
+  const subtotal = state.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+
+  const cartBadge = DOM.cartCountBadge || document.getElementById("cartCountBadge");
+  const itemsCount = DOM.drawerItemsCount || document.getElementById("drawerItemsCount");
+  const preview = DOM.cartTotalPreview || document.getElementById("cartTotalPreview");
+  const subtotalEl = DOM.drawerSubtotal || document.getElementById("drawerSubtotal");
+  const grandTotalEl = DOM.drawerGrandTotal || document.getElementById("drawerGrandTotal");
+  const checkoutForm = document.getElementById("cartCheckoutForm");
+  const itemsList = DOM.cartItemsList || document.getElementById("cartItemsList");
+  const checkoutBtn = DOM.checkoutWhatsappBtn || document.getElementById("checkoutWhatsappBtn");
+
+  if (cartBadge) cartBadge.textContent = totalCount;
+  if (itemsCount) itemsCount.textContent = `(${totalCount})`;
+  if (preview) preview.textContent = `${subtotal.toFixed(2)} ${CURRENCY}`;
+  if (subtotalEl) subtotalEl.textContent = `${subtotal.toFixed(2)} ${CURRENCY}`;
+  if (grandTotalEl) grandTotalEl.textContent = `${subtotal.toFixed(2)} ${CURRENCY}`;
+
+  if (state.cart.length === 0) {
+    if (checkoutForm) checkoutForm.style.display = "none";
+    if (itemsList) {
+      itemsList.innerHTML = `
+        <div class="cart-empty-msg">
+          <i class="fa-solid fa-basket-shopping"></i>
+          <p>سلة طلباتك فارغة حالياً</p>
+          <small style="display:block; margin-top:0.4rem; color:var(--text-muted);">تصفح المنيو وأضف أشهى الوجبات المفضلة!</small>
+        </div>
+      `;
+    }
+    if (checkoutBtn) {
+      checkoutBtn.disabled = true;
+      checkoutBtn.style.opacity = "0.5";
+      checkoutBtn.style.cursor = "not-allowed";
+    }
+  } else {
+    if (checkoutForm) checkoutForm.style.display = "block";
+    if (checkoutBtn) {
+      checkoutBtn.disabled = false;
+      checkoutBtn.style.opacity = "1";
+      checkoutBtn.style.cursor = "pointer";
+    }
+
+    if (itemsList) {
+      itemsList.innerHTML = state.cart.map(item => `
+        <div class="cart-item-card">
+          <img src="${item.image}" alt="${item.name}" class="cart-item-thumb">
+          <div class="cart-item-info">
+            <h5 class="cart-item-name">${item.name}</h5>
+            ${item.sizeName ? `<span class="cart-item-size-badge"><i class="fa-solid fa-tag"></i> ${item.sizeName}</span>` : ''}
+            <span class="cart-item-price">${(item.price * item.quantity).toFixed(2)} ${CURRENCY}</span>
+          </div>
+          <div class="cart-qty-ctrls">
+            <button class="qty-btn" onclick="updateCartItemQty('${item.cartKey || item.id}', -1)" aria-label="تقليل الكمية">
+              <i class="fa-solid fa-minus"></i>
+            </button>
+            <span class="qty-num">${item.quantity}</span>
+            <button class="qty-btn" onclick="updateCartItemQty('${item.cartKey || item.id}', 1)" aria-label="زيادة الكمية">
+              <i class="fa-solid fa-plus"></i>
+            </button>
+          </div>
+          <button class="cart-item-delete" onclick="removeCartItem('${item.cartKey || item.id}')" aria-label="حذف الصنف">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        </div>
+      `).join("");
+    }
+  }
+}
+
+// حفظ واسترجاع السلة محلياً
+function saveCartToStorage() {
+  try {
+    localStorage.setItem("restaurant_template_cart", JSON.stringify(state.cart));
+  } catch (e) {}
+}
+
+function loadCartFromStorage() {
+  try {
+    const saved = localStorage.getItem("restaurant_template_cart");
+    if (saved) {
+      state.cart = JSON.parse(saved);
+      updateCartUI();
+    }
+  } catch (e) {
+    state.cart = [];
+  }
+}
+
+// فتح وإغلاق درج السلة
+function toggleCartDrawer(open = true) {
+  const drawer = DOM.cartDrawer || document.getElementById("cartDrawer");
+  const backdrop = DOM.cartDrawerBackdrop || document.getElementById("cartDrawerBackdrop");
+
+  if (open) {
+    if (drawer) drawer.classList.add("active");
+    if (backdrop) backdrop.classList.add("active");
+    document.body.style.overflow = "hidden";
+  } else {
+    if (drawer) drawer.classList.remove("active");
+    if (backdrop) backdrop.classList.remove("active");
+    document.body.style.overflow = "";
+  }
+}
+
+// ==========================================================================
+// 8. إرسال الطلب عبر واتساب (WhatsApp Checkout)
+// ==========================================================================
+function handleWhatsappCheckout() {
+  if (state.cart.length === 0) {
+    showToast("سلة طلباتك فارغة! أضف وجباتك المفضلة أولاً 🍔", "info");
+    return;
+  }
+
+  // 1. التحقق من العنوان في حالة الدليفري
+  let address = "";
+  if (state.orderType === "delivery") {
+    address = DOM.orderAddressInput ? DOM.orderAddressInput.value.trim() : "";
+    if (!address) {
+      if (DOM.orderAddressInput) {
+        DOM.orderAddressInput.classList.add("has-error");
+        DOM.orderAddressInput.focus();
+      }
+      showToast("⚠️ برجاء كتابة عنوان التوصيل بالتفصيل لإرسال الطلب", "info");
+      return;
+    }
+  }
+
+  // 2. التحقق من ميعاد الاستلام في حالة الاستلام من المطعم
+  let pickupTime = "";
+  if (state.orderType === "pickup") {
+    pickupTime = (DOM.orderPickupTimeInput && DOM.orderPickupTimeInput.value.trim()) 
+      ? DOM.orderPickupTimeInput.value.trim() 
+      : (state.pickupTime || "خلال 20-30 دقيقة");
+  }
+
+  // 3. اسم العميل (اختياري)
+  const customerName = DOM.orderCustomerNameInput ? DOM.orderCustomerNameInput.value.trim() : "";
+
+  // 4. توقيت إنشاء الطلب
+  const now = new Date();
+  const dateStr = now.toLocaleDateString("ar-EG", { year: "numeric", month: "long", day: "numeric" });
+  const timeStr = now.toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit", hour12: true });
+  const orderTimeFormatted = `${dateStr} (${timeStr})`;
+
+  const total = state.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  
+  // بناء نص رسالة واتساب المنسقة
+  let msg = `👑 *طلب جديد من منيو مطعم ${RESTAURANT.name} (${RESTAURANT.nameEn || ''})*\n`;
+  msg += `━━━━━━━━━━━━━━━━━━━\n`;
+  msg += `🕒 *توقيت إنشاء الطلب:* ${orderTimeFormatted}\n`;
+  if (customerName) {
+    msg += `👤 *اسم العميل:* ${customerName}\n`;
+  }
+  
+  if (state.orderType === "delivery") {
+    msg += `🛵 *نوع الطلب:* دليفري (توصيل للمنزل)\n`;
+    msg += `📍 *عنوان التوصيل:* ${address}\n`;
+  } else {
+    msg += `🛍️ *نوع الطلب:* استلام من الفرع (تيك أواي)\n`;
+    msg += `⏰ *ميعاد الاستلام المتوقع:* ${pickupTime}\n`;
+  }
+
+  msg += `💳 *طريقة الدفع:* ${state.paymentMethod}\n`;
+  msg += `━━━━━━━━━━━━━━━━━━━\n`;
+  msg += `📋 *تفاصيل الوجبات والطلبات:*\n`;
+  
+  state.cart.forEach((item, idx) => {
+    const sizePart = item.sizeName ? ` [الحجم: ${item.sizeName}]` : '';
+    msg += `${idx + 1}. ${item.name}${sizePart} (${item.quantity}×) = ${(item.price * item.quantity).toFixed(2)} ${CURRENCY}\n`;
+  });
+
+  msg += `━━━━━━━━━━━━━━━━━━━\n`;
+  msg += `💰 *المبلغ الإجمالي:* ${total.toFixed(2)} ${CURRENCY_FULL} (${CURRENCY})\n\n`;
+  msg += `✨ *برجاء تأكيد استلام الطلب وبدء التجهيز. شكراً لاختياركم ${RESTAURANT.name}!*`;
+
+  const phone = RESTAURANT.contact.whatsappOrderNumber;
+  const url = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+  
+  showToast(`تم تجهيز تفاصيل طلبك وجارٍ فتح واتساب (${RESTAURANT.contact.whatsappDisplay}) 🚀`);
+  window.open(url, "_blank");
+}
+
+// ==========================================================================
+// 9. نافذة تفاصيل المنتج (Quick View Modal)
+// ==========================================================================
+let currentQuickViewSizeIdx = 0;
+
+function selectQuickViewSize(idx, productId) {
+  currentQuickViewSizeIdx = idx;
+  const item = menuData.find(p => p.id === productId);
+  if (!item || !item.sizes || !item.sizes[idx]) return;
+
+  const grid = document.getElementById("modalSizesGrid");
+  if (grid) {
+    grid.querySelectorAll(".size-option-btn").forEach((btn, i) => {
+      btn.classList.toggle("active", i === idx);
+    });
+  }
+
+  const priceEl = document.getElementById("modalFoodPriceVal");
+  if (priceEl) {
+    priceEl.textContent = Number(item.sizes[idx].price).toFixed(2);
+  }
+}
+window.selectQuickViewSize = selectQuickViewSize;
+
+function addCurrentQuickViewToCart(productId) {
+  const item = menuData.find(p => p.id === productId);
+  if (!item) return;
+
+  let sizeObj = null;
+  if (item.hasSizes && item.sizes && item.sizes.length > 0) {
+    sizeObj = item.sizes[currentQuickViewSizeIdx] || item.sizes[0];
+  }
+
+  addToCart(productId, sizeObj);
+  closeQuickView();
+}
+window.addCurrentQuickViewToCart = addCurrentQuickViewToCart;
+
+// ==========================================================================
+// 8.1 نافذة الاختيار الفوري والمباشر للأحجام والكمية (Direct 1-Click Fast Size Modal)
+// ==========================================================================
+let currentDirectSizeProductId = null;
+let currentDirectSizeQty = 1;
+
+function openDirectSizeModal(productId) {
+  const item = menuData.find(p => p.id === productId);
+  if (!item) return;
+
+  if (item.isAvailable === false) {
+    showToast("عذراً، هذا الصنف نفدت كميته حالياً ⚠️", "info");
+    return;
+  }
+
+  // إذا لم يكن له أحجام، يُضاف فوراً للسلة
+  if (!item.hasSizes || !item.sizes || item.sizes.length === 0) {
+    addToCart(productId, null, 1);
+    return;
+  }
+
+  currentDirectSizeProductId = productId;
+  currentDirectSizeQty = 1;
+
+  const modal = document.getElementById("directSizeModal");
+  const titleEl = document.getElementById("directSizeProductName");
+  const descEl = document.getElementById("directSizeProductDesc");
+  const grid = document.getElementById("directSizeOptionsGrid");
+  const qtyValEl = document.getElementById("directSizeQtyVal");
+
+  if (titleEl) titleEl.textContent = item.name;
+  if (descEl) descEl.textContent = item.description || "اختر الحجم المطلوب ليتم اعتماده وإضافته مباشرة إلى طلبك ⚡";
+  if (qtyValEl) qtyValEl.textContent = "1";
+
+  if (grid) {
+    grid.innerHTML = item.sizes.map((sz, idx) => `
+      <button type="button" class="direct-size-choice-btn" onclick="onDirectSizeClick(${idx})">
+        <div class="sz-info-col">
+          <span class="sz-name">${escapeHtml(sz.name)}</span>
+          <span class="sz-badge"><i class="fa-solid fa-cart-plus"></i> إضافة فورية للطلب</span>
+        </div>
+        <div class="sz-price-col">
+          <span class="sz-price-num">${Number(sz.price).toFixed(0)}</span>
+          <span class="sz-price-curr">${CURRENCY}</span>
+        </div>
+      </button>
+    `).join("");
+  }
+
+  if (modal) {
+    modal.classList.add("active");
+    document.body.style.overflow = "hidden";
+  }
+}
+
+function changeDirectSizeQty(delta) {
+  currentDirectSizeQty = Math.max(1, currentDirectSizeQty + delta);
+  const qtyValEl = document.getElementById("directSizeQtyVal");
+  if (qtyValEl) qtyValEl.textContent = currentDirectSizeQty;
+}
+
+function onDirectSizeClick(sizeIdx) {
+  if (!currentDirectSizeProductId) return;
+  const item = menuData.find(p => p.id === currentDirectSizeProductId);
+  if (!item || !item.sizes || !item.sizes[sizeIdx]) return;
+
+  const selectedSize = item.sizes[sizeIdx];
+  const qty = currentDirectSizeQty || 1;
+
+  // موافقة واختيار فوري مباشر: يضيف الصنف فوراً ويغلق النافذة دون أي خطوات إضافية!
+  addToCart(item.id, selectedSize, qty);
+  closeDirectSizeModal();
+}
+
+function closeDirectSizeModal() {
+  const modal = document.getElementById("directSizeModal");
+  if (modal) modal.classList.remove("active");
+  document.body.style.overflow = "";
+  currentDirectSizeProductId = null;
+  currentDirectSizeQty = 1;
+}
+
+window.openDirectSizeModal = openDirectSizeModal;
+window.changeDirectSizeQty = changeDirectSizeQty;
+window.onDirectSizeClick = onDirectSizeClick;
+window.closeDirectSizeModal = closeDirectSizeModal;
+
+function openQuickView(productId, autoFocusSizes = false) {
+  const item = menuData.find(p => p.id === productId);
+  if (!item || !DOM.modalContentBody) return;
+
+  currentQuickViewSizeIdx = 0;
+  const isAvailable = item.isAvailable !== false;
+  const hasSizes = !!(item.hasSizes && item.sizes && item.sizes.length > 0);
+  const initialPrice = hasSizes ? Number(item.sizes[0].price) : Number(item.price);
+
+  let tagsHtml = "";
+  if (!isAvailable) {
+    tagsHtml += `<span class="badge-tag sold-out"><i class="fa-solid fa-ban"></i> غير متوفر حالياً</span>`;
+  }
+  if (hasSizes) {
+    tagsHtml += `<span class="badge-has-sizes"><i class="fa-solid fa-layer-group"></i> ${item.sizes.length} أحجام متاحة</span>`;
+  }
+  if (item.tags && item.tags.includes("bestseller")) tagsHtml += `<span class="badge-tag bestseller"><i class="fa-solid fa-star"></i> الأكثر طلباً</span>`;
+  if (item.tags && item.tags.includes("spicy")) tagsHtml += `<span class="badge-tag spicy"><i class="fa-solid fa-pepper-hot"></i> حار نار</span>`;
+  if (item.tags && item.tags.includes("family")) tagsHtml += `<span class="badge-tag family"><i class="fa-solid fa-users"></i> وجبة عائلية</span>`;
+  if (item.tags && item.tags.includes("new")) tagsHtml += `<span class="badge-tag new"><i class="fa-solid fa-sparkles"></i> جديد</span>`;
+
+  // قسم اختيار الأحجام
+  let sizesSelectorHtml = "";
+  if (hasSizes) {
+    sizesSelectorHtml = `
+      <div class="modal-sizes-box">
+        <label class="modal-sizes-label"><i class="fa-solid fa-arrows-split-up-and-left"></i> اختر الحجم المطلوب:</label>
+        <div class="modal-sizes-grid" id="modalSizesGrid">
+          ${item.sizes.map((sz, sIdx) => `
+            <button type="button" class="size-option-btn ${sIdx === 0 ? 'active' : ''}" onclick="selectQuickViewSize(${sIdx}, '${item.id}')">
+              <span class="opt-name">${sz.name}</span>
+              <span class="opt-price">${Number(sz.price).toFixed(0)} ${CURRENCY}</span>
+            </button>
+          `).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  const actionButton = isAvailable
+    ? `<button class="modal-add-cart-btn" onclick="addCurrentQuickViewToCart('${item.id}')">
+         <i class="fa-solid fa-plus"></i> أضف هذا الصنف للطلب
+       </button>`
+    : `<button class="modal-add-cart-btn" disabled style="background:#4b5563; cursor:not-allowed;">
+         <i class="fa-solid fa-ban"></i> عذراً، هذا الصنف نفدت كميته حالياً
+       </button>`;
+
+  DOM.modalContentBody.innerHTML = `
+    <img 
+      src="${item.image}" 
+      alt="${item.name}" 
+      class="modal-food-img" 
+      onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'400\\' height=\\'250\\'><rect fill=\\'%231f1f2a\\' width=\\'400\\' height=\\'250\\'/><text fill=\\'%23ff5722\\' font-size=\\'36\\' x=\\'50%\\' y=\\'55%\\' text-anchor=\\'middle\\'>🍽️</text></svg>';"
+    >
+    <div class="modal-details">
+      <div class="modal-header-row">
+        <div>
+          <h3 class="modal-food-title">${item.name}</h3>
+          ${item.nameEn ? `<span class="meal-en-name" style="font-size:0.85rem;">${item.nameEn}</span>` : ''}
+        </div>
+        <div class="modal-food-price">
+          <span id="modalFoodPriceVal">${initialPrice.toFixed(2)}</span> 
+          <span class="currency">${CURRENCY}</span>
+        </div>
+      </div>
+      
+      <div class="modal-tags">${tagsHtml}</div>
+
+      ${sizesSelectorHtml}
+
+      <h5 class="modal-desc-heading">المكونات وتفاصيل الوجبة:</h5>
+      <p class="modal-food-desc">${item.description || 'وجبة طازجة وشهية محضرة بأعلى معايير الجودة والتتبيلة الخاصة.'}</p>
+
+      <div class="modal-nutrition-grid">
+        <div class="nutri-item">
+          <div class="nutri-label"><i class="fa-solid fa-fire text-accent"></i> السعرات</div>
+          <div class="nutri-val">${item.calories ? `${item.calories} kcal` : 'متوازنة'}</div>
+        </div>
+        <div class="nutri-item">
+          <div class="nutri-label"><i class="fa-regular fa-clock text-accent"></i> مدة التجهيز</div>
+          <div class="nutri-val">${item.prepTime || '10-15 دقيقة'}</div>
+        </div>
+        <div class="nutri-item">
+          <div class="nutri-label"><i class="fa-solid fa-award text-accent"></i> الجودة</div>
+          <div class="nutri-val">طازج يومياً</div>
+        </div>
+      </div>
+
+      <div class="modal-actions-bar">
+        ${actionButton}
+      </div>
+    </div>
+  `;
+
+  const modal = DOM.quickViewModal || document.getElementById("quickViewModal");
+  if (modal) {
+    modal.classList.add("active");
+    document.body.style.overflow = "hidden";
+  }
+}
+
+function closeQuickView() {
+  const modal = DOM.quickViewModal || document.getElementById("quickViewModal");
+  if (modal) {
+    modal.classList.remove("active");
+    document.body.style.overflow = "";
+  }
+}
+
+// نافذة اختيار رقم الاتصال المباشر
+function togglePhoneModal(open = true) {
+  const modal = DOM.phoneModal || document.getElementById("phoneModal");
+  if (!modal) return;
+  if (open) {
+    modal.classList.add("active");
+    document.body.style.overflow = "hidden";
+  } else {
+    modal.classList.remove("active");
+    document.body.style.overflow = "";
+  }
+}
+
+// رسائل التنبيه العائمة (Toast)
+function showToast(message, type = "success") {
+  const container = DOM.toastContainer || document.getElementById("toastContainer");
+  if (!container) return;
+
+  const toast = document.createElement("div");
+  toast.className = `toast toast-${type}`;
+  
+  const icon = type === "success" 
+    ? '<i class="fa-solid fa-circle-check" style="color:var(--accent-green)"></i>' 
+    : '<i class="fa-solid fa-circle-info" style="color:var(--primary)"></i>';
+
+  toast.innerHTML = `${icon} <span>${message}</span>`;
+  container.appendChild(toast);
+
+  setTimeout(() => {
+    toast.classList.add("toast-remove");
+    setTimeout(() => toast.remove(), 300);
+  }, 2500);
+}
+
+// ==========================================================================
+// 10. إعداد مستمعي الأحداث (Event Listeners)
+// ==========================================================================
+function setupEventListeners() {
+  // 1. التبديل بين الفئات
+  const catTabs = DOM.categoryTabs || document.querySelectorAll(".category-tab");
+  if (catTabs && catTabs.length > 0) {
+    catTabs.forEach(tab => {
+      tab.addEventListener("click", () => {
+        const cat = tab.getAttribute("data-category");
+        selectCategory(cat);
+      });
+    });
+  }
+
+  // 2. الفلاتر السريعة
+  const dietPills = DOM.dietPills || document.querySelectorAll(".diet-filter-pill");
+  if (dietPills && dietPills.length > 0) {
+    dietPills.forEach(pill => {
+      pill.addEventListener("click", () => {
+        const filter = pill.getAttribute("data-filter");
+        selectFilter(filter);
+      });
+    });
+  }
+
+  // 3. البحث الفوري
+  if (DOM.searchInput) {
+    DOM.searchInput.addEventListener("input", (e) => {
+      state.searchQuery = e.target.value;
+      if (DOM.clearSearchBtn) DOM.clearSearchBtn.style.display = state.searchQuery ? "flex" : "none";
+      renderProducts();
+    });
+  }
+
+  if (DOM.clearSearchBtn) {
+    DOM.clearSearchBtn.addEventListener("click", () => {
+      if (DOM.searchInput) DOM.searchInput.value = "";
+      state.searchQuery = "";
+      DOM.clearSearchBtn.style.display = "none";
+      renderProducts();
+      if (DOM.searchInput) DOM.searchInput.focus();
+    });
+  }
+
+  if (DOM.searchFocusBtn) {
+    DOM.searchFocusBtn.addEventListener("click", () => {
+      if (DOM.searchInput) {
+        DOM.searchInput.focus();
+        DOM.searchInput.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+  }
+
+  // 4. الفرز حسب السعر والاسم
+  if (DOM.priceSortSelect) {
+    DOM.priceSortSelect.addEventListener("change", (e) => {
+      state.sortBy = e.target.value;
+      renderProducts();
+    });
+  }
+
+  // 5. زر إعادة ضبط البحث
+  if (DOM.resetSearchBtn) {
+    DOM.resetSearchBtn.addEventListener("click", () => {
+      state.searchQuery = "";
+      state.currentCategory = "all";
+      state.activeDietFilter = "all";
+      state.sortBy = "default";
+      if (DOM.searchInput) DOM.searchInput.value = "";
+      if (DOM.clearSearchBtn) DOM.clearSearchBtn.style.display = "none";
+      if (DOM.priceSortSelect) DOM.priceSortSelect.value = "default";
+
+      document.querySelectorAll(".category-tab").forEach(t => {
+        t.classList.toggle("active", t.getAttribute("data-category") === "all");
+      });
+      document.querySelectorAll(".diet-filter-pill").forEach(p => {
+        p.classList.toggle("active", p.getAttribute("data-filter") === "all");
+      });
+
+      renderProducts();
+    });
+  }
+
+  // 6. أحداث سلة الطلبات
+  const floatingBtn = DOM.floatingCartBtn || document.getElementById("floatingCartBtn");
+  if (floatingBtn) {
+    floatingBtn.addEventListener("click", () => toggleCartDrawer(true));
+  }
+
+  const cartTrigger = DOM.cartTriggerBtn || document.getElementById("cartTriggerBtn");
+  if (cartTrigger) {
+    cartTrigger.addEventListener("click", () => toggleCartDrawer(true));
+  }
+
+  const cartClose = DOM.cartCloseBtn || document.getElementById("cartCloseBtn");
+  if (cartClose) {
+    cartClose.addEventListener("click", () => toggleCartDrawer(false));
+  }
+
+  const cartBackdrop = DOM.cartDrawerBackdrop || document.getElementById("cartDrawerBackdrop");
+  if (cartBackdrop) {
+    cartBackdrop.addEventListener("click", () => toggleCartDrawer(false));
+  }
+
+  const clearCartBtn = DOM.clearCartBtn || document.getElementById("clearCartBtn");
+  if (clearCartBtn) {
+    clearCartBtn.addEventListener("click", clearCart);
+  }
+
+  const checkoutBtn = DOM.checkoutWhatsappBtn || document.getElementById("checkoutWhatsappBtn");
+  if (checkoutBtn) {
+    checkoutBtn.addEventListener("click", handleWhatsappCheckout);
+  }
+
+  // أحداث نوع الطلب (دليفري أو استلام)
+  const orderTypeBtns = document.querySelectorAll(".order-type-btn");
+  if (orderTypeBtns.length > 0) {
+    orderTypeBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        orderTypeBtns.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.orderType = btn.getAttribute("data-type");
+
+        const deliveryBlock = DOM.deliveryAddressBlock || document.getElementById("deliveryAddressBlock");
+        const pickupBlock = DOM.pickupTimeBlock || document.getElementById("pickupTimeBlock");
+
+        if (state.orderType === "delivery") {
+          if (deliveryBlock) deliveryBlock.style.display = "block";
+          if (pickupBlock) pickupBlock.style.display = "none";
+        } else {
+          if (deliveryBlock) deliveryBlock.style.display = "none";
+          if (pickupBlock) pickupBlock.style.display = "block";
+        }
+      });
+    });
+  }
+
+  // أزرار أوقات الاستلام السريعة
+  const pickupChips = document.querySelectorAll(".pickup-chip");
+  if (pickupChips.length > 0) {
+    pickupChips.forEach(chip => {
+      chip.addEventListener("click", () => {
+        pickupChips.forEach(c => c.classList.remove("active"));
+        chip.classList.add("active");
+        const timeVal = chip.getAttribute("data-time");
+        state.pickupTime = timeVal;
+        const pickupInput = DOM.orderPickupTimeInput || document.getElementById("orderPickupTimeInput");
+        if (pickupInput) pickupInput.value = timeVal;
+      });
+    });
+  }
+
+  if (DOM.orderPickupTimeInput) {
+    DOM.orderPickupTimeInput.addEventListener("input", (e) => {
+      state.pickupTime = e.target.value;
+    });
+  }
+
+  // أزرار طرق الدفع
+  const paymentMethodBtns = document.querySelectorAll(".payment-method-btn");
+  if (paymentMethodBtns.length > 0) {
+    paymentMethodBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        paymentMethodBtns.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.paymentMethod = btn.getAttribute("data-payment");
+      });
+    });
+  }
+
+  if (DOM.orderAddressInput) {
+    DOM.orderAddressInput.addEventListener("input", () => {
+      DOM.orderAddressInput.classList.remove("has-error");
+    });
+  }
+
+  // 7. أحداث نافذة الاتصال الهاتفي
+  if (DOM.callPopupBtn) {
+    DOM.callPopupBtn.addEventListener("click", () => togglePhoneModal(true));
+  }
+  if (DOM.phoneModalCloseBtn) {
+    DOM.phoneModalCloseBtn.addEventListener("click", () => togglePhoneModal(false));
+  }
+  if (DOM.phoneModal) {
+    DOM.phoneModal.addEventListener("click", (e) => {
+      if (e.target === DOM.phoneModal) togglePhoneModal(false);
+    });
+  }
+
+  // 8. أحداث نافذة تفاصيل الوجبة
+  if (DOM.modalCloseBtn) {
+    DOM.modalCloseBtn.addEventListener("click", closeQuickView);
+  }
+  if (DOM.quickViewModal) {
+    DOM.quickViewModal.addEventListener("click", (e) => {
+      if (e.target === DOM.quickViewModal) closeQuickView();
+    });
+  }
+
+  // 9. زر الصعود للأعلى
+  window.addEventListener("scroll", () => {
+    const scrollPos = window.scrollY;
+    if (DOM.scrollTopBtn) {
+      if (scrollPos > 400) {
+        DOM.scrollTopBtn.classList.add("visible");
+      } else {
+        DOM.scrollTopBtn.classList.remove("visible");
+      }
+    }
+  });
+
+  if (DOM.scrollTopBtn) {
+    DOM.scrollTopBtn.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+
+  // إغلاق النوافذ عند الضغط على Escape
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (typeof closeDirectSizeModal === "function") closeDirectSizeModal();
+      closeQuickView();
+      toggleCartDrawer(false);
+      togglePhoneModal(false);
+    }
+  });
+}
+
+// ==========================================================================
+// 11. تصدير الدوال التفاعلية عالمياً (Global Exports)
+// ==========================================================================
+window.selectCategory = selectCategory;
+window.selectFilter = selectFilter;
+window.toggleCartDrawer = toggleCartDrawer;
+window.togglePhoneModal = togglePhoneModal;
+window.addToCart = addToCart;
+window.updateCartItemQty = updateCartItemQty;
+window.removeCartItem = removeCartItem;
+window.clearCart = clearCart;
+window.openQuickView = openQuickView;
+window.closeQuickView = closeQuickView;
+window.handleWhatsappCheckout = handleWhatsappCheckout;
+
+// تطبيق الألوان والتصميم من الإعدادات ديناميكياً
+function applyThemeFromConfig() {
+  if (CONFIG && CONFIG.theme) {
+    const root = document.documentElement;
+    const t = CONFIG.theme;
+    if (t.primaryColor) {
+      root.style.setProperty("--primary", t.primaryColor);
+      root.style.setProperty("--primary-glow", `${t.primaryColor}55`);
+    }
+    if (t.secondaryColor) {
+      root.style.setProperty("--secondary", t.secondaryColor);
+    }
+    if (t.primaryColor && t.secondaryColor) {
+      root.style.setProperty("--grad-primary", `linear-gradient(135deg, ${t.primaryColor} 0%, ${t.secondaryColor} 100%)`);
+    } else if (t.primaryColor) {
+      root.style.setProperty("--grad-primary", `linear-gradient(135deg, ${t.primaryColor} 0%, ${t.primaryColor} 100%)`);
+    }
+
+    if (t.bgBody) root.style.setProperty("--bg-body", t.bgBody);
+    if (t.bgCard) root.style.setProperty("--bg-card", t.bgCard);
+    if (t.bgSurface) root.style.setProperty("--bg-surface", t.bgSurface);
+    if (t.textColor) root.style.setProperty("--text-primary", t.textColor);
+    if (t.borderRadius) {
+      root.style.setProperty("--radius-md", t.borderRadius);
+      root.style.setProperty("--radius-lg", `calc(${t.borderRadius} + 6px)`);
+    }
+
+    if (t.isLight) {
+      document.body.classList.add("light-theme-mode");
+    } else {
+      document.body.classList.remove("light-theme-mode");
+    }
+  }
+}
+
+// ==========================================================================
+// 12. تشغيل وتهيئة التطبيق (Bootstrap Application)
+// ==========================================================================
+function initApp() {
+  applyThemeFromConfig();
+  initDOM();
+  renderTemplateFromConfig();
+  updateRestaurantStatus();
+  updateCategoryCounts();
+  renderProducts();
+  setupEventListeners();
+  loadCartFromStorage();
+  console.log(`👑 تم تحميل منيو "${RESTAURANT.name}" بنجاح!`);
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initApp);
+} else {
+  initApp();
+}
+
+// فحص حالة المطعم تلقائياً كل دقيقة
+setInterval(updateRestaurantStatus, 60000);
