@@ -1654,38 +1654,152 @@ window.openQuickView = openQuickView;
 window.closeQuickView = closeQuickView;
 window.handleWhatsappCheckout = handleWhatsappCheckout;
 
-// تطبيق الألوان والتصميم من الإعدادات ديناميكياً
+// دوال مساعدة لحساب تدرجات وتباين الألوان ديناميكياً لأي ثيم (نهاري أو ليلي)
+function parseHexToRgb(hex) {
+  if (!hex || typeof hex !== "string") return null;
+  let clean = hex.trim().replace(/^#/, "");
+  if (clean.length === 3) {
+    clean = clean.split("").map((c) => c + c).join("");
+  }
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16)
+  };
+}
+
+function rgbToHex(r, g, b) {
+  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  return "#" + [clamp(r), clamp(g), clamp(b)].map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+
+function mixHexColors(hexA, hexB, weightB = 0.5) {
+  const a = parseHexToRgb(hexA);
+  const b = parseHexToRgb(hexB);
+  if (!a) return hexB || "#0f0f14";
+  if (!b) return hexA;
+  const w = Math.max(0, Math.min(1, weightB));
+  return rgbToHex(
+    a.r * (1 - w) + b.r * w,
+    a.g * (1 - w) + b.g * w,
+    a.b * (1 - w) + b.b * w
+  );
+}
+
+function hexToRgbaString(hex, alpha = 1) {
+  const rgb = parseHexToRgb(hex);
+  if (!rgb) return `rgba(255, 87, 34, ${alpha})`;
+  return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
+}
+
+// تطبيق الألوان والتصميم من الإعدادات ديناميكياً وتوحيد كافة متغيرات الوضع النهاري والليلي
 function applyThemeFromConfig() {
-  if (CONFIG && CONFIG.theme) {
-    const root = document.documentElement;
-    const t = CONFIG.theme;
-    if (t.primaryColor) {
-      root.style.setProperty("--primary", t.primaryColor);
-      root.style.setProperty("--primary-glow", `${t.primaryColor}55`);
-    }
-    if (t.secondaryColor) {
-      root.style.setProperty("--secondary", t.secondaryColor);
-    }
-    if (t.primaryColor && t.secondaryColor) {
-      root.style.setProperty("--grad-primary", `linear-gradient(135deg, ${t.primaryColor} 0%, ${t.secondaryColor} 100%)`);
-    } else if (t.primaryColor) {
-      root.style.setProperty("--grad-primary", `linear-gradient(135deg, ${t.primaryColor} 0%, ${t.primaryColor} 100%)`);
-    }
+  if (!CONFIG || !CONFIG.theme) return;
 
-    if (t.bgBody) root.style.setProperty("--bg-body", t.bgBody);
-    if (t.bgCard) root.style.setProperty("--bg-card", t.bgCard);
-    if (t.bgSurface) root.style.setProperty("--bg-surface", t.bgSurface);
-    if (t.textColor) root.style.setProperty("--text-primary", t.textColor);
-    if (t.borderRadius) {
-      root.style.setProperty("--radius-md", t.borderRadius);
-      root.style.setProperty("--radius-lg", `calc(${t.borderRadius} + 6px)`);
-    }
+  const root = document.documentElement;
+  const t = CONFIG.theme;
+  const isLight = Boolean(t.isLight);
 
-    if (t.isLight) {
-      document.body.classList.add("light-theme-mode");
-    } else {
-      document.body.classList.remove("light-theme-mode");
-    }
+  const primary = t.primaryColor || "#ff5722";
+  const secondary = t.secondaryColor || primary;
+  const bgBody = t.bgBody || (isLight ? "#f8fafc" : "#0f0f14");
+  const bgSurface = t.bgSurface || (isLight ? "#ffffff" : mixHexColors(bgBody, "#ffffff", 0.05));
+  const bgCard = t.bgCard || (isLight ? "#ffffff" : mixHexColors(bgBody, "#ffffff", 0.09));
+  const textColor = t.textColor || (isLight ? "#0f172a" : "#f3f4f6");
+
+  // 1. الألوان الأساسية والتدرجات والتوهج
+  root.style.setProperty("--primary", primary);
+  root.style.setProperty("--secondary", secondary);
+  root.style.setProperty("--primary-glow", hexToRgbaString(primary, isLight ? 0.28 : 0.36));
+  root.style.setProperty("--primary-soft", hexToRgbaString(primary, isLight ? 0.12 : 0.18));
+  root.style.setProperty("--border-focus", hexToRgbaString(primary, 0.55));
+  root.style.setProperty("--grad-primary", `linear-gradient(135deg, ${primary} 0%, ${secondary} 100%)`);
+
+  // 2. الخلفيات والأسطح الموحدة حسب الوضع (نهاري فاتح / ليلي داكن)
+  root.style.setProperty("--bg-body", bgBody);
+  root.style.setProperty("--bg-surface", bgSurface);
+  root.style.setProperty("--bg-card", bgCard);
+
+  if (isLight) {
+    // وضع نهاري فاتح موحد بالكامل — خالٍ تماماً من أي أجزاء داكنة أو سوداء
+    const bgOuter = mixHexColors(bgBody, primary, 0.06);
+    const bgCardHover = mixHexColors(bgCard, primary, 0.04);
+    const heroTop = mixHexColors(bgBody, primary, 0.12);
+    const announceStart = mixHexColors(bgBody, primary, 0.09);
+    const announceEnd = mixHexColors(bgBody, secondary, 0.09);
+    const bannerEnd = mixHexColors(bgBody, primary, 0.07);
+    const footerTop = mixHexColors(bgBody, primary, 0.05);
+    const footerBottom = mixHexColors(bgBody, primary, 0.11);
+    const badgeText = mixHexColors(primary, "#0f172a", 0.22); // تباين عالٍ جداً للأرقام على الخلفية الفاتحة
+    const textSecondary = mixHexColors(textColor, "#475569", 0.42);
+    const textMuted = mixHexColors(textColor, "#64748b", 0.58);
+
+    root.style.setProperty("--bg-outer", bgOuter);
+    root.style.setProperty("--bg-card-hover", bgCardHover);
+    root.style.setProperty("--bg-announcement", `linear-gradient(90deg, ${announceStart} 0%, ${bgSurface} 50%, ${announceEnd} 100%)`);
+    root.style.setProperty("--bg-hero", `linear-gradient(180deg, ${heroTop} 0%, ${bgBody} 100%)`);
+    root.style.setProperty("--bg-sticky-nav", hexToRgbaString(bgBody, 0.96));
+    root.style.setProperty("--bg-banner", `linear-gradient(135deg, ${bgSurface} 0%, ${bannerEnd} 100%)`);
+    root.style.setProperty("--bg-footer", `linear-gradient(180deg, ${footerTop} 0%, ${footerBottom} 100%)`);
+    root.style.setProperty("--bg-footer-card", bgSurface);
+    root.style.setProperty("--bg-pill", bgSurface);
+    root.style.setProperty("--bg-pill-hover", mixHexColors(bgSurface, primary, 0.09));
+    root.style.setProperty("--bg-input", bgSurface);
+
+    // عدّادات الأصناف عالية التباين في الوضع النهاري
+    root.style.setProperty("--bg-count-badge", hexToRgbaString(primary, 0.14));
+    root.style.setProperty("--text-count-badge", badgeText);
+    root.style.setProperty("--border-count-badge", hexToRgbaString(primary, 0.36));
+
+    // النصوص والحدود في الوضع النهاري
+    root.style.setProperty("--text-heading", textColor);
+    root.style.setProperty("--text-primary", textColor);
+    root.style.setProperty("--text-secondary", textSecondary);
+    root.style.setProperty("--text-muted", textMuted);
+    root.style.setProperty("--border-subtle", hexToRgbaString(primary, 0.18));
+    root.style.setProperty("--border-strong", hexToRgbaString(primary, 0.30));
+
+    document.body.classList.add("light-theme-mode");
+  } else {
+    // وضع ليلي داكن فاخر ومتناسق الألوان
+    const bgOuter = mixHexColors(bgBody, "#000000", 0.38);
+    const bgCardHover = mixHexColors(bgCard, "#ffffff", 0.06);
+    const heroTop = mixHexColors(bgSurface, primary, 0.16);
+    const announceMid = mixHexColors(bgSurface, primary, 0.14);
+    const footerBottom = mixHexColors(bgBody, "#000000", 0.35);
+
+    root.style.setProperty("--bg-outer", bgOuter);
+    root.style.setProperty("--bg-card-hover", bgCardHover);
+    root.style.setProperty("--bg-announcement", `linear-gradient(90deg, ${bgSurface} 0%, ${announceMid} 50%, ${bgSurface} 100%)`);
+    root.style.setProperty("--bg-hero", `linear-gradient(180deg, ${heroTop} 0%, ${bgBody} 100%)`);
+    root.style.setProperty("--bg-sticky-nav", hexToRgbaString(bgBody, 0.96));
+    root.style.setProperty("--bg-banner", `linear-gradient(135deg, ${bgCard} 0%, ${bgSurface} 100%)`);
+    root.style.setProperty("--bg-footer", `linear-gradient(180deg, ${bgBody} 0%, ${footerBottom} 100%)`);
+    root.style.setProperty("--bg-footer-card", bgSurface);
+    root.style.setProperty("--bg-pill", bgSurface);
+    root.style.setProperty("--bg-pill-hover", bgCard);
+    root.style.setProperty("--bg-input", bgSurface);
+
+    // عدّادات الأصناف عالية التباين في الوضع الليلي
+    root.style.setProperty("--bg-count-badge", hexToRgbaString(primary, 0.24));
+    root.style.setProperty("--text-count-badge", "#ffffff");
+    root.style.setProperty("--border-count-badge", hexToRgbaString(primary, 0.52));
+
+    // النصوص والحدود في الوضع الليلي
+    root.style.setProperty("--text-heading", "#ffffff");
+    root.style.setProperty("--text-primary", textColor);
+    root.style.setProperty("--text-secondary", "#cbd5e1");
+    root.style.setProperty("--text-muted", "#94a3b8");
+    root.style.setProperty("--border-subtle", "rgba(255, 255, 255, 0.10)");
+    root.style.setProperty("--border-strong", "rgba(255, 255, 255, 0.20)");
+
+    document.body.classList.remove("light-theme-mode");
+  }
+
+  if (t.borderRadius) {
+    root.style.setProperty("--radius-md", t.borderRadius);
+    root.style.setProperty("--radius-lg", `calc(${t.borderRadius} + 6px)`);
   }
 }
 

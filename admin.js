@@ -25,7 +25,7 @@ let pendingExcelMeta = { totalCategories: 0, newCategories: [], skippedRows: 0, 
 let imageTargetInputId = null; // الحقل المستهدف عند الاختيار من أرشيف الصور
 let projectDirHandle = null;   // مقبض مجلد المشروع للمزامنة المباشرة (File System Access API)
 
-// القوالب الجاهزة المعتمدة (12 Built-in Modern Themes)
+// القوالب الجاهزة المعتمدة (16 Built-in Modern Themes - Unified Light & Dark)
 const BUILTIN_THEMES = [
   {
     id: "royal-zinger",
@@ -179,8 +179,60 @@ const BUILTIN_THEMES = [
     bgBody: "#fff1f2",
     bgSurface: "#ffffff",
     bgCard: "#ffffff",
-    textColor: "#1c1917",
+    textColor: "#1f1215",
     borderRadius: "18px",
+    isLight: true
+  },
+  {
+    id: "charcoal-grill",
+    name: "فحم المشويات الفاخر (Charcoal Grill)",
+    desc: "فحمي داكن فاخر مع جمر برتقالي وعنبر ذهبي مصمم خصيصاً لمطاعم المشويات والكباب",
+    primaryColor: "#ea580c",
+    secondaryColor: "#f59e0b",
+    bgBody: "#0d0a08",
+    bgSurface: "#17120e",
+    bgCard: "#221a14",
+    textColor: "#fff7ed",
+    borderRadius: "14px",
+    isLight: false
+  },
+  {
+    id: "oriental-terracotta",
+    name: "الشرقي الدافئ (Oriental Terracotta)",
+    desc: "وضع نهاري ترابي دافئ بألوان الفخار والعسل مثالي للطواجن والفتة والمطبخ الشرقي",
+    primaryColor: "#b45309",
+    secondaryColor: "#d97706",
+    bgBody: "#faf5ee",
+    bgSurface: "#ffffff",
+    bgCard: "#ffffff",
+    textColor: "#1c140d",
+    borderRadius: "14px",
+    isLight: true
+  },
+  {
+    id: "western-bistro",
+    name: "البسترو الغربي (Western Bistro)",
+    desc: "أردوازي داكن مع عنابي وذهبي راقٍ لمطاعم الستيك والباستا والوجبات الغربية",
+    primaryColor: "#dc2626",
+    secondaryColor: "#f59e0b",
+    bgBody: "#0b0f14",
+    bgSurface: "#131a22",
+    bgCard: "#1b2530",
+    textColor: "#f8fafc",
+    borderRadius: "12px",
+    isLight: false
+  },
+  {
+    id: "clean-minimal-light",
+    name: "العصري النقي (Clean Minimal Light)",
+    desc: "وضع نهاري أبيض نقي مع فيروزي عميق عالي التباين وتصميم عصري مريح لجميع المطاعم",
+    primaryColor: "#0f766e",
+    secondaryColor: "#14b8a6",
+    bgBody: "#f4f6f9",
+    bgSurface: "#ffffff",
+    bgCard: "#ffffff",
+    textColor: "#0f172a",
+    borderRadius: "14px",
     isLight: true
   }
 ];
@@ -2181,21 +2233,38 @@ function renderThemePresetsGrid() {
 
   const currentActiveId = appConfig.theme?.activeThemeId || "royal-zinger";
 
-  container.innerHTML = BUILTIN_THEMES.map(theme => `
-    <div class="theme-preset-card ${theme.id === currentActiveId ? 'active' : ''}" onclick="applyBuiltinTheme('${theme.id}')">
-      <div style="display:flex; align-items:center; justify-content:space-between;">
-        <strong style="font-size:0.95rem; color:#fff;">${theme.name}</strong>
-        ${theme.isLight ? `<span class="badge-tag" style="background:rgba(255,255,255,0.15); color:#fff; font-size:0.65rem;">نهاري فاتح ☀️</span>` : ''}
+  container.innerHTML = BUILTIN_THEMES.map(theme => {
+    const isActive = theme.id === currentActiveId;
+    const modeBadgeHtml = theme.isLight
+      ? `<span class="theme-mode-badge is-light">☀️ نهاري فاتح</span>`
+      : `<span class="theme-mode-badge is-dark">🌙 ليلي داكن</span>`;
+    const activeBadgeHtml = isActive
+      ? `<span class="theme-active-badge">✔ القالب النشط</span>`
+      : "";
+    const countBg = theme.isLight ? `${theme.primaryColor}22` : `${theme.primaryColor}38`;
+    const countFg = theme.isLight ? theme.primaryColor : "#ffffff";
+
+    return `
+      <div class="theme-preset-card ${isActive ? 'active' : ''}" onclick="applyBuiltinTheme('${theme.id}')">
+        <div class="theme-card-badges-row">
+          ${modeBadgeHtml}
+          ${activeBadgeHtml}
+        </div>
+        <strong class="theme-card-title">${escapeHtml(theme.name)}</strong>
+        <p class="theme-card-desc">${escapeHtml(theme.desc)}</p>
+        <div class="theme-mini-preview" style="background:${theme.bgBody}; border-color:${theme.primaryColor}40;">
+          <span class="theme-mini-preview-text" style="color:${theme.textColor};">معاينة النص والوضوح</span>
+          <span class="theme-mini-preview-count" style="background:${countBg}; color:${countFg}; border:1px solid ${theme.primaryColor}66;">12</span>
+        </div>
+        <div class="theme-preview-palette">
+          <span style="background:${theme.primaryColor};" title="اللون الرئيسي"></span>
+          <span style="background:${theme.secondaryColor};" title="اللون الثانوي"></span>
+          <span style="background:${theme.bgBody};" title="خلفية الصفحة"></span>
+          <span style="background:${theme.bgCard};" title="خلفية الكروت"></span>
+        </div>
       </div>
-      <p style="font-size:0.75rem; color:var(--text-secondary); line-height:1.3;">${theme.desc}</p>
-      <div class="theme-preview-palette" style="margin-top:auto;">
-        <span style="background:${theme.primaryColor};" title="اللون الرئيسي"></span>
-        <span style="background:${theme.secondaryColor};" title="اللون الثانوي"></span>
-        <span style="background:${theme.bgBody}; border-color:#fff;" title="الخلفية"></span>
-        <span style="background:${theme.bgCard};" title="الكروت"></span>
-      </div>
-    </div>
-  `).join("");
+    `;
+  }).join("");
 }
 
 window.applyBuiltinTheme = function(themeId) {
@@ -2301,25 +2370,38 @@ function renderSavedCustomThemes() {
 
   const activeId = appConfig.theme?.activeThemeId;
 
-  container.innerHTML = savedThemes.map(st => `
-    <div class="theme-preset-card ${st.id === activeId ? 'active' : ''}">
-      <div style="display:flex; align-items:center; justify-content:space-between;">
-        <strong style="color:#fff;">${escapeHtml(st.name)}</strong>
-        <button type="button" class="btn-icon danger" style="width:26px; height:26px;" onclick="deleteCustomTheme('${st.id}')" title="حذف هذا القالب">
-          <i class="fa-solid fa-trash-can"></i>
+  container.innerHTML = savedThemes.map(st => {
+    const isActive = st.id === activeId;
+    const modeBadgeHtml = st.isLight
+      ? `<span class="theme-mode-badge is-light">☀️ نهاري فاتح</span>`
+      : `<span class="theme-mode-badge is-dark">🌙 ليلي داكن</span>`;
+    const activeBadgeHtml = isActive
+      ? `<span class="theme-active-badge">✔ القالب النشط</span>`
+      : "";
+    return `
+      <div class="theme-preset-card ${isActive ? 'active' : ''}">
+        <div class="theme-card-badges-row">
+          ${modeBadgeHtml}
+          <div style="display:flex; align-items:center; gap:0.35rem;">
+            ${activeBadgeHtml}
+            <button type="button" class="btn-icon danger" style="width:26px; height:26px;" onclick="deleteCustomTheme('${st.id}')" title="حذف هذا القالب">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
+        </div>
+        <strong class="theme-card-title">${escapeHtml(st.name)}</strong>
+        <div class="theme-preview-palette" style="margin:0.25rem 0;">
+          <span style="background:${st.primaryColor};"></span>
+          <span style="background:${st.secondaryColor};"></span>
+          <span style="background:${st.bgBody};"></span>
+          <span style="background:${st.bgCard};"></span>
+        </div>
+        <button type="button" class="btn-admin btn-secondary" style="width:100%; font-size:0.75rem; padding:0.4rem;" onclick="applyCustomSavedTheme('${st.id}')">
+          <i class="fa-solid fa-wand-magic-sparkles"></i> تطبيق القالب
         </button>
       </div>
-      <div class="theme-preview-palette" style="margin:0.4rem 0;">
-        <span style="background:${st.primaryColor};"></span>
-        <span style="background:${st.secondaryColor};"></span>
-        <span style="background:${st.bgBody}; border-color:#fff;"></span>
-        <span style="background:${st.bgCard};"></span>
-      </div>
-      <button type="button" class="btn-admin btn-secondary" style="width:100%; font-size:0.75rem; padding:0.35rem;" onclick="applyCustomSavedTheme('${st.id}')">
-        <i class="fa-solid fa-wand-magic-sparkles"></i> تطبيق القالب
-      </button>
-    </div>
-  `).join("");
+    `;
+  }).join("");
 }
 
 window.applyCustomSavedTheme = function(themeId) {
@@ -3392,7 +3474,7 @@ function generateSystemFeaturesDocMarkdown() {
 
 ## 🌟 فهرس ومحاور المنظومة الرئيسية:
 1. **اختصارات لوحة المفاتيح السريعة (Keyboard Shortcuts)**
-2. **محرك المظهر والـ 12 قالباً المتناسق (12 Modern Themes)**
+2. **محرك المظهر الموحد والـ 16 قالباً المتناسق (16 Unified Light & Dark Themes)**
 3. **محرك استيراد وتصدير الإكسل الذكي (Resilient Excel & CSV Engine)**
 4. **تجربة اختيار الأحجام الفورية للعميل (Direct 1-Click Fast Sizes UX)**
 5. **لوحة التحكم الإدارية ونظام الـ POS المتكامل (Admin Dashboard)**
@@ -3411,8 +3493,8 @@ function generateSystemFeaturesDocMarkdown() {
 
 ---
 
-## 2. 🎨 محرك القوالب والتصميم (12 Modern Themes)
-يحتوي النظام على 12 قالباً متناسقاً بدقة عالية تم فحص ألوانها وتباين خطوطها لضمان الوضوح التام وعدم التعارض:
+## 2. 🎨 محرك القوالب والتصميم الموحد (16 Unified Modern Themes)
+يحتوي النظام على **16 قالباً احترافياً متناسقاً** مدعومة بمحرك متغيرات CSS موحّد (\`--bg-outer\`, \`--bg-hero\`, \`--bg-announcement\`, \`--bg-sticky-nav\`, \`--bg-banner\`, \`--bg-footer\`, \`--bg-count-badge\`, \`--text-count-badge\`, \`--text-heading\`, \`--text-secondary\`) يضمن تناسقاً تاماً للوضعين النهاري والليلي بدون أي بقع داكنة في الثيمات الفاتحة وبأعلى تباين لعدّادات الأصناف والنصوص:
 1. **الملكي الداكن (Royal Zinger)**: برتقالي وأسود ملكي.
 2. **الناري (Flame Red)**: أحمر جمر جذاب للبرجر والبيتزا.
 3. **الذهبي الفاخر (Royal Gold)**: عنبر وذهبي فاخر للمطاعم الراقية.
@@ -3424,8 +3506,12 @@ function generateSystemFeaturesDocMarkdown() {
 9. **فخامة الليل الملكية (Midnight Velvet)**: نيلي وياقوتي عميق.
 10. **ماتشا كافيه (Matcha & Olive)**: زيتوني وماتشا للمقاهي الحديثة.
 11. **غروب العنبر الدافئ (Sunset Amber)**: نحاسي وعنبر للشاورما والمشويات.
-12. **ساكورا الوردي الفاتح (Sweet Pastel Light)**: نهاري زهري ناعم للحلويات والكريب.
-- **صانع القوالب المخصصة**: إمكانية تعديل كافة الألوان وحفظ القالب باسم مخصص مع إمكانية استرجاعه في أي وقت.
+12. **ساكورا الوردي الفاتح (Sweet Pastel Light)**: نهاري زهري ناعم متناسق بالكامل للحلويات والكريب.
+13. **فحم المشويات الفاخر (Charcoal Grill)**: فحمي داكن فاخر مع جمر برتقالي وعنبر لمطاعم المشويات والكباب.
+14. **الشرقي الدافئ (Oriental Terracotta)**: نهاري ترابي دافئ بألوان الفخار والعسل مثالي للطواجن والفتة والمطبخ الشرقي.
+15. **البسترو الغربي (Western Bistro)**: أردوازي داكن مع عنابي وذهبي راقٍ لمطاعم الستيك والباستا والوجبات الغربية.
+16. **العصري النقي (Clean Minimal Light)**: نهاري أبيض نقي مع فيروزي عميق عالي التباين مناسب لكل المطاعم.
+- **صانع القوالب المخصصة + شريط معاينة حي**: بطاقات قوالب مرتبة بشارات غير متداخلة وشريط معاينة مصغّر يوضح تباين النصوص والعدّادات قبل التفعيل.
 
 ---
 

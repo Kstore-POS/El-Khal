@@ -4,7 +4,7 @@
  * ملف الإعدادات والبيانات الرئيسي: config.js (BederPOS Engine v2.7)
  * ================================================================================================
  * المطعم: مطعم الخال (El Khal)
- * تاريخ التصدير: ٧‏/١٢‏/٢٠٢٦، ٥:١٥:٠٧ ص
+ * تاريخ التصدير: ٧‏/١٢‏/٢٠٢٦، ٥:٤٧:٥١ ص
  * عدد الأقسام: 15 | عدد الأصناف: 102
  * ================================================================================================
  */
@@ -1758,13 +1758,13 @@ const RESTAURANT_CONFIG = {
     }
   ],
   "theme": {
-    "activeThemeId": "sunset-amber",
-    "primaryColor": "#d97706",
+    "activeThemeId": "charcoal-grill",
+    "primaryColor": "#ea580c",
     "secondaryColor": "#f59e0b",
-    "bgBody": "#120d08",
-    "bgSurface": "#1c150c",
-    "bgCard": "#261e12",
-    "textColor": "#fffbeb",
+    "bgBody": "#0d0a08",
+    "bgSurface": "#17120e",
+    "bgCard": "#221a14",
+    "textColor": "#fff7ed",
     "borderRadius": "14px",
     "isLight": false
   }
