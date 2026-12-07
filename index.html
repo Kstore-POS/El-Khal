@@ -3,8 +3,55 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="قائمة طعام مطعم زنجر كينج (Zinger King) - أقوى ساندوتشات الزنجر، وجبات الدجاج المقرمش البروستد، والريزو مع خدمة التوصيل السريع">
-  <title>زنجر كينج | Zinger King - المنيو وقائمة الطعام</title>
+  <meta name="description" id="metaDescription" content="قائمة الطعام الرقمية التفاعلية - تصفح الأصناف واطلب مباشرة عبر واتساب">
+  <title id="pageTitle">المنيو الرقمي | قائمة الطعام</title>
+
+  <!-- وسوم المشاركة الاجتماعية الديناميكية (Open Graph & Twitter Cards) -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" id="metaOgSiteName" content="المنيو الرقمي">
+  <meta property="og:title" id="metaOgTitle" content="المنيو الرقمي | قائمة الطعام">
+  <meta property="og:description" id="metaOgDescription" content="قائمة الطعام الرقمية التفاعلية - تصفح الأصناف واطلب مباشرة عبر واتساب">
+  <meta property="og:image" id="metaOgImage" content="">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" id="metaTwitterTitle" content="المنيو الرقمي | قائمة الطعام">
+  <meta name="twitter:description" id="metaTwitterDescription" content="قائمة الطعام الرقمية التفاعلية - تصفح الأصناف واطلب مباشرة عبر واتساب">
+  <meta name="twitter:image" id="metaTwitterImage" content="">
+
+  <!-- أيقونة الموقع الديناميكية (Favicon) - يتم تحديثها تلقائياً من شعار المطعم -->
+  <link id="dynamicFavicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff5722'/%3E%3Cpath fill='%23ffffff' d='M16 42L12 20L23 30L32 16L41 30L52 20L48 42H16ZM48 48C48 49.65 46.65 51 45 51H19C17.35 51 16 49.65 16 48V45H48V48Z'/%3E%3C/svg%3E">
+  <link id="dynamicAppleIcon" rel="apple-touch-icon" href="">
+
+  <!-- مزامنة فورية مبكرة لبيانات الميتا والأيقونة قبل رسم الصفحة من localStorage -->
+  <script>
+    (function() {
+      try {
+        var raw = localStorage.getItem("restaurant_custom_config");
+        if (!raw) return;
+        var cfg = JSON.parse(raw);
+        if (!cfg || !cfg.restaurant) return;
+        var r = cfg.restaurant;
+        var fullTitle = (r.name || "المنيو الرقمي") + (r.nameEn ? " | " + r.nameEn : "") + " - " + (r.tagline || "قائمة الطعام");
+        var desc = r.description || ((r.name || "المطعم") + " - " + (r.tagline || "قائمة الطعام الرقمية"));
+        var img = (r.logo && r.logo.type === "image" && r.logo.imageUrl) ? r.logo.imageUrl : "";
+        document.title = fullTitle;
+        var setMeta = function(id, val) { var el = document.getElementById(id); if (el && val !== undefined) el.setAttribute("content", val); };
+        setMeta("metaDescription", desc);
+        setMeta("metaOgSiteName", r.name || "المنيو الرقمي");
+        setMeta("metaOgTitle", fullTitle);
+        setMeta("metaOgDescription", desc);
+        setMeta("metaTwitterTitle", fullTitle);
+        setMeta("metaTwitterDescription", desc);
+        if (img) {
+          setMeta("metaOgImage", img);
+          setMeta("metaTwitterImage", img);
+          var fav = document.getElementById("dynamicFavicon");
+          if (fav) { fav.removeAttribute("type"); fav.setAttribute("href", img); }
+          var apple = document.getElementById("dynamicAppleIcon");
+          if (apple) apple.setAttribute("href", img);
+        }
+      } catch (e) {}
+    })();
+  </script>
   
   <!-- خطوط عربية حديثة من Google Fonts (Cairo & Tajawal) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -448,8 +495,8 @@
         </div>
 
         <div class="brand-hero-identity">
-          <h1 class="brand-hero-name" id="heroRestaurantName">زنجر كينج</h1>
-          <span class="brand-hero-tagline" id="heroRestaurantTagline">ZINGER KING • أصل القرمشة والزنجر 👑</span>
+          <h1 class="brand-hero-name" id="heroRestaurantName">قائمة الطعام</h1>
+          <span class="brand-hero-tagline" id="heroRestaurantTagline">المنيو الرقمي التفاعلي 👑</span>
         </div>
       </div>
 
@@ -457,7 +504,7 @@
       <div class="brand-hero-status-row">
         <div class="working-hours-pill" id="heroWorkingHours">
           <i class="fa-regular fa-clock text-accent"></i>
-          <span id="heroWorkingHoursText">ساعات العمل: يومياً من 11:00 ص حتى 3:00 ص</span>
+          <span id="heroWorkingHoursText">جاري تحميل ساعات العمل...</span>
         </div>
       </div>
 
@@ -494,7 +541,7 @@
           type="text" 
           id="menuSearchInput" 
           class="menu-search-input" 
-          placeholder="ابحث عن وجبتك (زنجر، سوبر، ريزو، استربس، حار...)" 
+          placeholder="ابحث عن وجبتك المفضلة..." 
           autocomplete="off"
         >
         <button class="clear-search-btn" id="clearSearchBtn" aria-label="مسح البحث" style="display: none;">

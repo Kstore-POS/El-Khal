@@ -44,13 +44,18 @@
         <span>معاينة المنيو</span>
       </a>
 
+      <button type="button" id="folderSyncTopBtn" class="btn-admin btn-secondary" onclick="connectProjectFolder()" title="ربط مجلد المشروع لتحديث config.js و js/config.js و index.html و BederPOS Backup web تلقائياً على القرص">
+        <i class="fa-solid fa-folder-tree"></i>
+        <span>ربط مجلد المشروع</span>
+      </button>
+
       <button type="button" class="btn-admin btn-success" onclick="saveAllChangesLive()" title="حفظ التعديلات وتطبيقها فوراً (اختصار: F1)">
         <i class="fa-solid fa-floppy-disk"></i>
         <span>حفظ التعديلات</span>
         <kbd class="kbd-badge">F1</kbd>
       </button>
 
-      <button type="button" class="btn-admin btn-primary" onclick="downloadConfigFile()" title="تنزيل ملف config.js لرفعه على GitHub">
+      <button type="button" class="btn-admin btn-primary" onclick="downloadConfigFile()" title="تصدير ملف config.js النظيف ومزامنة ملفات المشروع">
         <i class="fa-solid fa-download"></i>
         <span>تصدير config.js</span>
       </button>
@@ -651,9 +656,12 @@
             <h2><i class="fa-solid fa-cloud-arrow-up"></i> تصدير ونشر المنيو على GitHub</h2>
             <p>تصدير ملف الإعدادات المحدث جاهزاً بالكامل لوضعه مباشرة في مشروعك ورفعه على GitHub Pages لأي مطعم في ثوانٍ.</p>
           </div>
-          <div style="display:flex; align-items:center; gap:0.65rem;">
+          <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
             <button type="button" class="btn-admin btn-secondary" onclick="downloadSystemFeaturesDoc()" title="تحديث وتنزيل ملف التوثيق الشامل لمميزات المنظومة">
               <i class="fa-solid fa-book-bookmark" style="color:#60a5fa;"></i> توثيق النظام (system-features.md)
+            </button>
+            <button type="button" class="btn-admin btn-secondary" onclick="downloadUpdatedIndexHtml()" title="تنزيل نسخة محدثة من index.html ببيانات الميتا والأيقونة للمطعم الحالي">
+              <i class="fa-solid fa-file-code" style="color:#fbbf24;"></i> تصدير index.html المحدث
             </button>
             <button type="button" class="btn-admin btn-success" onclick="copyConfigCode()">
               <i class="fa-solid fa-copy"></i> نسخ الكود للحافظة
@@ -664,12 +672,29 @@
           </div>
         </div>
 
+        <!-- بطاقة المزامنة المباشرة مع مجلد المشروع -->
+        <div class="admin-card" style="background: rgba(59, 130, 246, 0.08); border-color: rgba(59, 130, 246, 0.3);">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap;">
+            <div style="flex:1; min-width:260px;">
+              <h3 class="card-title" style="color:#60a5fa; border-bottom:none; padding-bottom:0; margin-bottom:0.4rem;">
+                <i class="fa-solid fa-arrows-rotate"></i> المزامنة التلقائية المباشرة مع مجلد المشروع
+              </h3>
+              <div id="exportFolderSyncStatus" style="font-size:0.86rem; line-height:1.6;">
+                اربط مجلد المشروع (<code>restaurant-menu</code>) مرة واحدة لتحديث <code>config.js</code> و <code>js/config.js</code> و <code>index.html</code> والنسخ الاحتياطي داخل <code>BederPOS Backup web/</code> و <code>system-features.md</code> على القرص تلقائياً بمجرد الحفظ أو التصدير.
+              </div>
+            </div>
+            <button type="button" class="btn-admin btn-primary" onclick="connectProjectFolder()">
+              <i class="fa-solid fa-folder-open"></i> اختيار / ربط مجلد المشروع
+            </button>
+          </div>
+        </div>
+
         <div class="admin-card" style="background: rgba(16, 185, 129, 0.05); border-color: rgba(16, 185, 129, 0.25);">
           <h3 class="card-title" style="color: #34d399;"><i class="fa-solid fa-rocket"></i> خطوات النشر على GitHub Pages بنقرة واحدة:</h3>
           <ol style="padding-right: 1.5rem; font-size: 0.9rem; color: var(--text-primary); display: flex; flex-direction: column; gap: 0.5rem;">
-            <li>اضغط على زر <strong>"تصدير ملف config.js"</strong> لتحميل الملف المحدث إلى جهازك.</li>
-            <li>افتح مجلد مشروعك أو ادخل على مستودع GitHub الخاص بك واستبدل ملف <code>config.js</code> بالملف الجديد.</li>
-            <li>اعمل <strong>Git Commit & Push</strong> وسيكون المنيو الجديد منشوراً فوراً على رابط موقعك المجاني!</li>
+            <li>عند ربط مجلد المشروع أعلاه، يتم تحديث <code>config.js</code> و <code>js/config.js</code> و <code>index.html</code> و <code>BederPOS Backup web/</code> و <code>system-features.md</code> تلقائياً مع كل حفظ.</li>
+            <li>أو اضغط على <strong>"تصدير ملف config.js"</strong> (واختيارياً <strong>"تصدير index.html المحدث"</strong>) واستبدل بهما ملفات المشروع لرفعهما على GitHub.</li>
+            <li>اعمل <strong>Git Commit & Push</strong> وسيكون المنيو الجديد منشوراً فوراً بكامل بياناته وهويته ووسوم المشاركة الخاصة به!</li>
           </ol>
         </div>
 

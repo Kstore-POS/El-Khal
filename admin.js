@@ -23,6 +23,7 @@ let currentSizes = []; // الأحجام الخاصة بالوجبة قيد ال
 let pendingExcelItems = [];
 let pendingExcelMeta = { totalCategories: 0, newCategories: [], skippedRows: 0, categoryCounts: {} };
 let imageTargetInputId = null; // الحقل المستهدف عند الاختيار من أرشيف الصور
+let projectDirHandle = null;   // مقبض مجلد المشروع للمزامنة المباشرة (File System Access API)
 
 // القوالب الجاهزة المعتمدة (12 Built-in Modern Themes)
 const BUILTIN_THEMES = [
@@ -401,8 +402,8 @@ function renderPhonesRepeater() {
   phones.forEach((item, index) => {
     html += `
       <div style="display:flex; align-items:center; gap:0.65rem; margin-bottom:0.65rem;">
-        <input type="text" class="form-control" placeholder="اسم الخط (مثال: الخط الساخن 1)" value="${escapeHtml(item.label || '')}" onchange="updatePhoneItem(${index}, 'label', this.value)" style="flex:1;">
-        <input type="tel" class="form-control" placeholder="رقم الهاتف" value="${escapeHtml(item.number || '')}" onchange="updatePhoneItem(${index}, 'number', this.value)" style="flex:1;">
+        <input type="text" class="form-control" placeholder="اسم الخط (مثال: الخط الساخن 1)" value="${escapeHtml(item.label || '')}" oninput="updatePhoneItem(${index}, 'label', this.value)" style="flex:1;">
+        <input type="tel" class="form-control" placeholder="رقم الهاتف" value="${escapeHtml(item.number || '')}" oninput="updatePhoneItem(${index}, 'number', this.value)" style="flex:1;">
         <button type="button" class="btn-icon danger" onclick="removePhoneItem(${index})" title="حذف الرقم">
           <i class="fa-solid fa-trash-can"></i>
         </button>
@@ -448,34 +449,60 @@ function saveGeneralSettingsFromInputs() {
   if (!r.logo) r.logo = {};
   if (!r.footer) r.footer = {};
 
-  r.name = getInputValue("genNameAr");
-  r.nameEn = getInputValue("genNameEn");
-  r.tagline = getInputValue("genTagline");
-  r.description = getInputValue("genDescription");
-  r.currency = getInputValue("genCurrency") || "ج.م";
-  r.currencyFull = getInputValue("genCurrencyFull") || "جنيه مصري";
+  const prevName = (r.name || "").trim();
+  const prevNameEn = (r.nameEn || "").trim();
+
+  const newName = getInputValue("genNameAr").trim();
+  const newNameEn = getInputValue("genNameEn").trim();
+
+  r.name = newName;
+  r.nameEn = newNameEn;
+  r.tagline = getInputValue("genTagline").trim();
+  r.description = getInputValue("genDescription").trim();
+  r.currency = getInputValue("genCurrency").trim() || "ج.م";
+  r.currencyFull = getInputValue("genCurrencyFull").trim() || "جنيه مصري";
 
   r.logo.type = getInputValue("genLogoType") || "image";
-  r.logo.imageUrl = getInputValue("genLogoUrl");
+  r.logo.imageUrl = getInputValue("genLogoUrl").trim();
+  if (!r.logo.fallbackSvg) {
+    r.logo.fallbackSvg = `<svg class="flame-svg" viewBox="0 0 24 24" fill="currentColor" width="36" height="36"><path d="M5 16L3 5L8.5 10L12 4L15.5 10L21 5L19 16H5ZM19 19C19 19.55 18.55 20 18 20H6C5.45 20 5 19.55 5 19V17H19V19Z"/></svg>`;
+  }
 
   r.announcement.enabled = document.getElementById("genAnnEnabled")?.checked ?? true;
-  r.announcement.openText = getInputValue("genAnnOpen");
-  r.announcement.closedText = getInputValue("genAnnClosed");
+  r.announcement.openText = getInputValue("genAnnOpen").trim();
+  r.announcement.closedText = getInputValue("genAnnClosed").trim();
 
-  r.schedule.displayHours = getInputValue("genScheduleDisplay");
-  r.schedule.openHour = parseInt(getInputValue("genScheduleOpen")) || 11;
-  r.schedule.closeHour = parseInt(getInputValue("genScheduleClose")) || 3;
+  r.schedule.displayHours = getInputValue("genScheduleDisplay").trim();
+  const parsedOpen = parseInt(getInputValue("genScheduleOpen"), 10);
+  const parsedClose = parseInt(getInputValue("genScheduleClose"), 10);
+  r.schedule.openHour = isNaN(parsedOpen) ? 11 : parsedOpen;
+  r.schedule.closeHour = isNaN(parsedClose) ? 3 : parsedClose;
   r.schedule.isOvernight = document.getElementById("genScheduleOvernight")?.checked ?? true;
 
   r.contact.whatsappOrderNumber = getInputValue("genWhatsappNumber").replace(/[^0-9]/g, "");
-  r.contact.whatsappDisplay = getInputValue("genWhatsappDisplay");
-  r.contact.facebookUrl = getInputValue("genFacebookUrl");
-  r.contact.instagramUrl = getInputValue("genInstagramUrl");
+  r.contact.whatsappDisplay = getInputValue("genWhatsappDisplay").trim();
+  r.contact.facebookUrl = getInputValue("genFacebookUrl").trim();
+  r.contact.instagramUrl = getInputValue("genInstagramUrl").trim();
+  if (Array.isArray(r.contact.phoneNumbers)) {
+    r.contact.phoneNumbers = r.contact.phoneNumbers.filter(p => p && ((p.label && p.label.trim()) || (p.number && p.number.trim())));
+  } else {
+    r.contact.phoneNumbers = [];
+  }
 
-  r.footer.copyright = getInputValue("genFooterCopyright");
-  r.footer.credits = getInputValue("genFooterCredits");
+  let copyrightVal = getInputValue("genFooterCopyright").trim();
+  // إذا تغير اسم المطعم وما زال نص الحقوق يحمل اسم المطعم السابق (أو كان فارغاً)، يتم تحديثه تلقائياً
+  const nameChanged = newName && prevName && newName !== prevName;
+  if (!copyrightVal || (nameChanged && (copyrightVal.includes(prevName) || (prevNameEn && copyrightVal.includes(prevNameEn))))) {
+    copyrightVal = `© ${new Date().getFullYear()} ${newName || "المطعم"}${newNameEn ? ` (${newNameEn})` : ""}. جميع الحقوق محفوظة.`;
+    setInputValue("genFooterCopyright", copyrightVal);
+  }
+  r.footer.copyright = copyrightVal;
+  r.footer.credits = getInputValue("genFooterCredits").trim() || "صُممت القائمة بتجربة مستخدم عصرية وسريعة ⚡";
 
   renderBrandHeader();
+  if (newName) {
+    document.title = `لوحة تحكم ${newName} | BederPOS Smart Menu`;
+  }
 }
 
 // ==========================================================================
@@ -771,15 +798,33 @@ window.resetMenuEntirely = function() {
   if (confirm(confirmMsg)) {
     createAutoBackup("نسخة احتياطية قبل تصفير المنيو بالكامل", true);
 
+    const alsoResetIdentity = confirm(
+      "🆕 هل تريد أيضاً مسح بيانات هوية المطعم السابق (الاسم، اللوجو، أرقام الواتساب والهواتف، وروابط التواصل) لتجهيز استمبة نظيفة لمطعم جديد تماماً؟\n\n• اضغط (موافق / OK) لمسح بيانات المطعم السابق أيضاً.\n• اضغط (إلغاء / Cancel) للإبقاء على اسم وبيانات المطعم وتفريغ الأصناف والأقسام فقط."
+    );
+
     appConfig.menuItems = [];
     appConfig.categories = [
       { id: "all", name: "جميع الأصناف", image: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80", icon: "fa-solid fa-layer-group" }
     ];
 
+    if (alsoResetIdentity) {
+      const freshSkeleton = createDefaultConfigSkeleton();
+      appConfig.restaurant = freshSkeleton.restaurant;
+      renderGeneralTab();
+      renderBrandHeader();
+    }
+
     saveAllChangesLive(true);
-    showToast("تم تصفير وإفراغ المنيو بالكامل! يمكنك الآن البدء بإضافة أصناف وتصنيفات مطعمك الجديد.", "success");
+    showToast(
+      alsoResetIdentity
+        ? "تم تصفير المنيو وهوية المطعم بالكامل بنجاح! يمكنك الآن إدخال بيانات وأصناف مطعمك الجديد بدون أي بقايا."
+        : "تم تصفير وإفراغ الأصناف والأقسام بنجاح! يمكنك الآن البدء بإضافة أصناف وتصنيفات مطعمك الجديد.",
+      "success",
+      6000
+    );
     renderCategoriesTab();
     renderItemsTab();
+    renderExportCode();
   }
 };
 
@@ -2335,18 +2380,27 @@ function updateThemePreview() {
 // ==========================================================================
 function createAutoBackup(reason = "حفظ تلقائي", silent = false) {
   try {
+    const cleanSnapshot = (typeof buildCleanExportConfig === "function")
+      ? buildCleanExportConfig(false)
+      : JSON.parse(JSON.stringify(appConfig));
+
+    const safeRestName = (cleanSnapshot.restaurant?.name || "Menu")
+      .replace(/[\\/:*?"<>|]/g, "")
+      .replace(/\s+/g, "_")
+      .slice(0, 30);
+
     const backupEntry = {
       id: "backup_" + Date.now(),
-      filename: `BederPOS_Backup_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`,
+      filename: `BederPOS_Backup_${safeRestName}_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`,
       timestamp: new Date().toISOString(),
       displayDate: new Date().toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "medium" }),
       reason: reason,
-      restaurantName: appConfig.restaurant?.name || "مطعم",
+      restaurantName: cleanSnapshot.restaurant?.name || "مطعم",
       stats: {
-        categories: (appConfig.categories || []).length,
-        items: (appConfig.menuItems || []).length
+        categories: (cleanSnapshot.categories || []).length,
+        items: (cleanSnapshot.menuItems || []).length
       },
-      config: JSON.parse(JSON.stringify(appConfig))
+      config: cleanSnapshot
     };
 
     let backups = [];
@@ -2357,10 +2411,18 @@ function createAutoBackup(reason = "حفظ تلقائي", silent = false) {
     if (backups.length > 30) backups = backups.slice(0, 30); // أحدث 30 نسخة
 
     localStorage.setItem("bederpos_backups_list", JSON.stringify(backups));
+
+    // كتابة ملف النسخة الاحتياطية تلقائياً داخل مجلد BederPOS Backup web عند ربط مجلد المشروع
+    if (projectDirHandle && typeof writeBackupEntryToDisk === "function") {
+      writeBackupEntryToDisk(backupEntry).catch(err => console.warn("تعذر كتابة ملف النسخة الاحتياطية على القرص:", err));
+    }
+
     if (!silent) showToast(`تم إنشاء نسخة احتياطية جديدة بنجاح (${reason})`, "success");
     renderBackupTab();
+    return backupEntry;
   } catch (e) {
     console.warn("تعذر إنشاء النسخة الاحتياطية:", e);
+    return null;
   }
 }
 
@@ -2700,17 +2762,355 @@ function renderMediaGalleryTab() {
 }
 
 // ==========================================================================
-// 11. آليات الحفظ وتصدير كود config.js
+// 11. آليات الحفظ النظيف، تصدير config.js، والمزامنة التلقائية مع ملفات المشروع
 // ==========================================================================
+
+// بناء كائن إعدادات نظيف ومكتمل 100% للمطعم الحالي بدون أي بقايا من مطاعم سابقة
+function buildCleanExportConfig(syncInputsFirst = true) {
+  if (syncInputsFirst && document.getElementById("genNameAr")) {
+    saveGeneralSettingsFromInputs();
+  }
+
+  const r = appConfig.restaurant || {};
+  const c = r.contact || {};
+  const s = r.schedule || {};
+  const a = r.announcement || {};
+  const l = r.logo || {};
+  const f = r.footer || {};
+
+  const cleanName = (r.name || "").trim();
+  const cleanNameEn = (r.nameEn || "").trim();
+  const cleanTagline = (r.tagline || "").trim();
+  const cleanDescription = (r.description || "").trim();
+
+  const cleanLogoType = l.type === "svg" ? "svg" : "image";
+  const cleanLogoUrl = cleanLogoType === "image" ? (l.imageUrl || "").trim() : "";
+
+  const cleanPhones = Array.isArray(c.phoneNumbers)
+    ? c.phoneNumbers
+        .filter(p => p && ((p.label && p.label.trim()) || (p.number && p.number.trim())))
+        .map(p => ({
+          label: (p.label || "هاتف").trim(),
+          number: (p.number || "").trim(),
+          icon: p.icon || "fa-solid fa-phone"
+        }))
+    : [];
+
+  const cleanCategories = Array.isArray(appConfig.categories) && appConfig.categories.length > 0
+    ? appConfig.categories.map(cat => ({
+        id: cat.id,
+        name: (cat.name || "").trim(),
+        image: (cat.image || "").trim(),
+        icon: cat.icon || "fa-solid fa-utensils"
+      }))
+    : [{ id: "all", name: "جميع الأصناف", image: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80", icon: "fa-solid fa-layer-group" }];
+
+  const cleanItems = Array.isArray(appConfig.menuItems)
+    ? appConfig.menuItems.map(item => {
+        const sizesArr = (item.hasSizes && Array.isArray(item.sizes))
+          ? item.sizes
+              .filter(sz => sz && (sz.name || "").trim() && Number(sz.price) > 0)
+              .map(sz => ({
+                name: sz.name.trim(),
+                price: Number(sz.price),
+                calories: Number(sz.calories) || 0
+              }))
+          : [];
+        const hasSizes = sizesArr.length > 0;
+        const basePrice = hasSizes
+          ? Math.min(...sizesArr.map(sz => sz.price))
+          : (Number(item.price) || 0);
+
+        return {
+          id: item.id,
+          name: (item.name || "").trim(),
+          nameEn: (item.nameEn || "").trim(),
+          category: item.category || "all",
+          price: basePrice,
+          hasSizes,
+          sizes: sizesArr,
+          calories: Number(item.calories) || 0,
+          prepTime: (item.prepTime || "10-15 دقيقة").trim(),
+          image: (item.image || "").trim(),
+          description: (item.description || "").trim(),
+          tags: Array.isArray(item.tags) ? [...item.tags] : [],
+          isAvailable: item.isAvailable !== false
+        };
+      })
+    : [];
+
+  const activeTheme = appConfig.theme || BUILTIN_THEMES[0];
+  const cleanTheme = {
+    activeThemeId: activeTheme.activeThemeId || activeTheme.id || "royal-zinger",
+    primaryColor: activeTheme.primaryColor || "#ff5722",
+    secondaryColor: activeTheme.secondaryColor || "#ff8a00",
+    bgBody: activeTheme.bgBody || "#0f0f14",
+    bgSurface: activeTheme.bgSurface || activeTheme.bgBody || "#171720",
+    bgCard: activeTheme.bgCard || "#1f1f2a",
+    textColor: activeTheme.textColor || "#f3f4f6",
+    borderRadius: activeTheme.borderRadius || "14px",
+    isLight: !!activeTheme.isLight
+  };
+
+  return {
+    restaurant: {
+      name: cleanName,
+      nameEn: cleanNameEn,
+      tagline: cleanTagline,
+      description: cleanDescription,
+      currency: (r.currency || "ج.م").trim(),
+      currencyFull: (r.currencyFull || "جنيه مصري").trim(),
+      logo: {
+        type: cleanLogoType,
+        imageUrl: cleanLogoUrl,
+        fallbackSvg: l.fallbackSvg || `<svg class="flame-svg" viewBox="0 0 24 24" fill="currentColor" width="36" height="36"><path d="M5 16L3 5L8.5 10L12 4L15.5 10L21 5L19 16H5ZM19 19C19 19.55 18.55 20 18 20H6C5.45 20 5 19.55 5 19V17H19V19Z"/></svg>`
+      },
+      announcement: {
+        enabled: a.enabled !== false,
+        openText: (a.openText || "").trim(),
+        closedText: (a.closedText || "").trim()
+      },
+      schedule: {
+        displayHours: (s.displayHours || "").trim(),
+        openHour: s.openHour !== undefined ? Number(s.openHour) : 11,
+        closeHour: s.closeHour !== undefined ? Number(s.closeHour) : 3,
+        isOvernight: s.isOvernight !== false
+      },
+      contact: {
+        whatsappOrderNumber: (c.whatsappOrderNumber || "").replace(/[^0-9]/g, ""),
+        whatsappDisplay: (c.whatsappDisplay || "").trim(),
+        facebookUrl: (c.facebookUrl || "").trim(),
+        instagramUrl: (c.instagramUrl || "").trim(),
+        phoneNumbers: cleanPhones
+      },
+      footer: {
+        copyright: (f.copyright || `© ${new Date().getFullYear()} ${cleanName || "المطعم"}. جميع الحقوق محفوظة.`).trim(),
+        credits: (f.credits || "صُممت القائمة بتجربة مستخدم عصرية وسريعة ⚡").trim()
+      }
+    },
+    paymentMethods: Array.isArray(appConfig.paymentMethods) && appConfig.paymentMethods.length > 0
+      ? JSON.parse(JSON.stringify(appConfig.paymentMethods))
+      : [
+          { id: "instapay", name: "انستا باي (InstaPay)", icon: "fa-solid fa-bolt", badgeClass: "instapay-badge" },
+          { id: "vodafone", name: "فودافون كاش", icon: "fa-solid fa-mobile-screen-button", badgeClass: "vodafone-badge" },
+          { id: "cash", name: "نقداً عند الاستلام", icon: "fa-solid fa-money-bill-wave", badgeClass: "cash-badge" }
+        ],
+    orderOptions: appConfig.orderOptions
+      ? JSON.parse(JSON.stringify(appConfig.orderOptions))
+      : {
+          allowDelivery: true,
+          allowPickup: true,
+          defaultType: "delivery",
+          pickupTimes: ["خلال 15-20 دقيقة", "خلال 20-30 دقيقة", "خلال 30-45 دقيقة", "خلال ساعة"]
+        },
+    quickFilters: Array.isArray(appConfig.quickFilters) && appConfig.quickFilters.length > 0
+      ? JSON.parse(JSON.stringify(appConfig.quickFilters))
+      : [
+          { id: "all", name: "الكل", icon: "" },
+          { id: "bestseller", name: "الأكثر طلباً ⭐", icon: "fa-solid fa-star" },
+          { id: "spicy", name: "حار نار 🌶️", icon: "fa-solid fa-pepper-hot" },
+          { id: "family", name: "عائلية 👨‍👩‍👧‍👦", icon: "fa-solid fa-users" },
+          { id: "new", name: "جديد ✨", icon: "fa-solid fa-sparkles" }
+        ],
+    categories: cleanCategories,
+    menuItems: cleanItems,
+    theme: cleanTheme
+  };
+}
+
+// توليد أيقونة SVG data URI متناسقة مع ألوان المطعم
+function buildExportFaviconUri(cfg) {
+  const primary = cfg.theme?.primaryColor || "#ff5722";
+  const secondary = cfg.theme?.secondaryColor || primary;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${primary}"/><stop offset="100%" stop-color="${secondary}"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><path fill="#ffffff" d="M16 42L12 20L23 30L32 16L41 30L52 20L48 42H16ZM48 48C48 49.65 46.65 51 45 51H19C17.35 51 16 49.65 16 48V45H48V48Z"/></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+
+// تحديث وسوم SEO و Open Graph والـ Favicon والهيدر داخل كود index.html تلقائياً
+function patchIndexHtmlWithConfig(htmlStr, cfg) {
+  if (!htmlStr || !cfg || !cfg.restaurant) return htmlStr;
+  const r = cfg.restaurant;
+  const rName = r.name || "المنيو الرقمي";
+  const rNameEn = r.nameEn || "";
+  const rTagline = r.tagline || "قائمة الطعام";
+  const fullTitle = `${rName}${rNameEn ? ` | ${rNameEn}` : ""} - ${rTagline}`;
+  const description = r.description || `${rName} - ${rTagline}`;
+
+  let shareImage = "";
+  if (r.logo && r.logo.type === "image" && r.logo.imageUrl) {
+    shareImage = r.logo.imageUrl;
+  } else if (Array.isArray(cfg.menuItems) && cfg.menuItems.length > 0) {
+    const firstWithImg = cfg.menuItems.find(it => it && it.image);
+    if (firstWithImg) shareImage = firstWithImg.image;
+  }
+
+  const faviconHref = (r.logo && r.logo.type === "image" && r.logo.imageUrl)
+    ? r.logo.imageUrl
+    : buildExportFaviconUri(cfg);
+
+  const safeAttr = (val) => escapeHtml(String(val || ""));
+
+  let out = htmlStr;
+  out = out.replace(/<title[^>]*>[\s\S]*?<\/title>/i, `<title id="pageTitle">${safeAttr(fullTitle)}</title>`);
+  out = out.replace(/<meta\s+name="description"[^>]*>/i, `<meta name="description" id="metaDescription" content="${safeAttr(description)}">`);
+  out = out.replace(/<meta\s+property="og:site_name"[^>]*>/i, `<meta property="og:site_name" id="metaOgSiteName" content="${safeAttr(rName)}">`);
+  out = out.replace(/<meta\s+property="og:title"[^>]*>/i, `<meta property="og:title" id="metaOgTitle" content="${safeAttr(fullTitle)}">`);
+  out = out.replace(/<meta\s+property="og:description"[^>]*>/i, `<meta property="og:description" id="metaOgDescription" content="${safeAttr(description)}">`);
+  out = out.replace(/<meta\s+property="og:image"[^>]*>/i, `<meta property="og:image" id="metaOgImage" content="${safeAttr(shareImage)}">`);
+  out = out.replace(/<meta\s+name="twitter:title"[^>]*>/i, `<meta name="twitter:title" id="metaTwitterTitle" content="${safeAttr(fullTitle)}">`);
+  out = out.replace(/<meta\s+name="twitter:description"[^>]*>/i, `<meta name="twitter:description" id="metaTwitterDescription" content="${safeAttr(description)}">`);
+  out = out.replace(/<meta\s+name="twitter:image"[^>]*>/i, `<meta name="twitter:image" id="metaTwitterImage" content="${safeAttr(shareImage)}">`);
+
+  const favTypeAttr = faviconHref.startsWith("data:image/svg+xml") ? ` type="image/svg+xml"` : "";
+  out = out.replace(/<link\s+id="dynamicFavicon"[^>]*>/i, `<link id="dynamicFavicon" rel="icon"${favTypeAttr} href="${safeAttr(faviconHref)}">`);
+  out = out.replace(/<link\s+id="dynamicAppleIcon"[^>]*>/i, `<link id="dynamicAppleIcon" rel="apple-touch-icon" href="${safeAttr(faviconHref)}">`);
+
+  // تحديث نصوص الهيدر الأولية لمنع ظهور أي نص لمطعم قديم قبل تحميل السكربت
+  out = out.replace(/(<h1[^>]*id="heroRestaurantName"[^>]*>)[\s\S]*?(<\/h1>)/i, `$1${safeAttr(rName)}$2`);
+  out = out.replace(/(<span[^>]*id="heroRestaurantTagline"[^>]*>)[\s\S]*?(<\/span>)/i, `$1${safeAttr(rTagline)}$2`);
+  if (r.schedule && r.schedule.displayHours) {
+    out = out.replace(/(<span[^>]*id="heroWorkingHoursText"[^>]*>)[\s\S]*?(<\/span>)/i, `$1ساعات العمل: ${safeAttr(r.schedule.displayHours)}$2`);
+  }
+
+  return out;
+}
+
+// دوال الكتابة المباشرة لملفات المشروع على القرص عبر File System Access API
+async function writeTextFileToDir(rootDir, pathParts, textContent) {
+  let currentDir = rootDir;
+  for (let i = 0; i < pathParts.length - 1; i++) {
+    currentDir = await currentDir.getDirectoryHandle(pathParts[i], { create: true });
+  }
+  const fileHandle = await currentDir.getFileHandle(pathParts[pathParts.length - 1], { create: true });
+  const writable = await fileHandle.createWritable();
+  await writable.write(textContent);
+  await writable.close();
+}
+
+async function writeBackupEntryToDisk(backupEntry) {
+  if (!projectDirHandle || !backupEntry) return false;
+  const jsonText = JSON.stringify(backupEntry, null, 2);
+  await writeTextFileToDir(projectDirHandle, ["BederPOS Backup web", backupEntry.filename], jsonText);
+  return true;
+}
+
+function updateFolderSyncUI() {
+  const topBtn = document.getElementById("folderSyncTopBtn");
+  const exportStatus = document.getElementById("exportFolderSyncStatus");
+  if (projectDirHandle) {
+    if (topBtn) {
+      topBtn.classList.remove("btn-secondary");
+      topBtn.classList.add("btn-success");
+      topBtn.innerHTML = `<i class="fa-solid fa-folder-open"></i> <span>مربوط: ${escapeHtml(projectDirHandle.name)}</span>`;
+    }
+    if (exportStatus) {
+      exportStatus.innerHTML = `<span style="color:#34d399; font-weight:700;"><i class="fa-solid fa-link"></i> مجلد المشروع مربوط بالمزامنة المباشرة: <strong>${escapeHtml(projectDirHandle.name)}</strong> — يتم تحديث <code>config.js</code> و <code>js/config.js</code> و <code>index.html</code> و <code>BederPOS Backup web/</code> و <code>system-features.md</code> تلقائياً!</span>`;
+    }
+  } else {
+    if (topBtn) {
+      topBtn.classList.remove("btn-success");
+      topBtn.classList.add("btn-secondary");
+      topBtn.innerHTML = `<i class="fa-solid fa-folder-tree"></i> <span>ربط مجلد المشروع</span>`;
+    }
+    if (exportStatus) {
+      exportStatus.innerHTML = `<span style="color:var(--text-secondary);">اربط مجلد المشروع (<code>restaurant-menu</code>) مرة واحدة لتحديث <code>config.js</code> و <code>js/config.js</code> و <code>index.html</code> والنسخ الاحتياطي و <code>system-features.md</code> على القرص تلقائياً بمجرد الحفظ.</span>`;
+    }
+  }
+}
+
+async function syncProjectFilesToDisk({ backupEntry = null, showFeedback = false } = {}) {
+  if (!projectDirHandle) return { synced: false, files: [] };
+
+  const syncedFiles = [];
+  const cleanCfg = buildCleanExportConfig(false);
+  const configCode = generateConfigJsCode(cleanCfg);
+
+  // 1. تحديث config.js في الجذر و js/config.js معاً بشكل متطابق تماماً
+  await writeTextFileToDir(projectDirHandle, ["config.js"], configCode);
+  syncedFiles.push("config.js");
+
+  await writeTextFileToDir(projectDirHandle, ["js", "config.js"], configCode);
+  syncedFiles.push("js/config.js");
+
+  // 2. قراءة وتحديث وسوم index.html (العنوان، الميتا، og:*، الأيقونة، والهيدر) تلقائياً
+  try {
+    const idxHandle = await projectDirHandle.getFileHandle("index.html");
+    const idxFile = await idxHandle.getFile();
+    const rawHtml = await idxFile.text();
+    const patchedHtml = patchIndexHtmlWithConfig(rawHtml, cleanCfg);
+    await writeTextFileToDir(projectDirHandle, ["index.html"], patchedHtml);
+    syncedFiles.push("index.html");
+  } catch (e) {
+    console.warn("لم يتم العثور على index.html داخل المجلد المربوط أو تعذر تحديثه:", e);
+  }
+
+  // 3. كتابة النسخة الاحتياطية داخل مجلد BederPOS Backup web
+  if (backupEntry) {
+    await writeBackupEntryToDisk(backupEntry);
+    syncedFiles.push(`BederPOS Backup web/${backupEntry.filename}`);
+  }
+
+  // 4. تحديث ملف system-features.md تلقائياً
+  if (typeof generateSystemFeaturesDocMarkdown === "function") {
+    const docMd = generateSystemFeaturesDocMarkdown();
+    await writeTextFileToDir(projectDirHandle, ["system-features.md"], docMd);
+    syncedFiles.push("system-features.md");
+  }
+
+  if (showFeedback) {
+    showToast(`✅ تمت المزامنة المباشرة للملفات: ${syncedFiles.join(" • ")}`, "success", 6500);
+  }
+  return { synced: true, files: syncedFiles };
+}
+
+window.connectProjectFolder = async function() {
+  if (typeof window.showDirectoryPicker !== "function") {
+    showToast("متصفحك لا يدعم الربط المباشر للمجلدات (استخدم Chrome أو Edge) — يمكنك استخدام أزرار التصدير المباشر بدلاً من ذلك.", "info", 6000);
+    return;
+  }
+
+  try {
+    const handle = await window.showDirectoryPicker({ mode: "readwrite" });
+    projectDirHandle = handle;
+    updateFolderSyncUI();
+
+    const cleanCfg = buildCleanExportConfig(true);
+    appConfig = cleanCfg;
+    localStorage.setItem("restaurant_custom_config", JSON.stringify(appConfig));
+    const bk = createAutoBackup("ربط مجلد المشروع ومزامنة أولية", true);
+    await syncProjectFilesToDisk({ backupEntry: bk, showFeedback: true });
+    renderExportCode();
+  } catch (err) {
+    if (err && err.name === "AbortError") return;
+    console.error("خطأ في ربط مجلد المشروع:", err);
+    showToast("تعذر ربط مجلد المشروع، تأكد من منح صلاحية القراءة والكتابة.", "error");
+  }
+};
+
 window.saveAllChangesLive = function(silent = false) {
-  saveGeneralSettingsFromInputs();
+  const cleanCfg = buildCleanExportConfig(true);
+  appConfig = cleanCfg;
 
   try {
     localStorage.setItem("restaurant_custom_config", JSON.stringify(appConfig));
     checkStorageStatus();
+    renderExportCode();
+
     if (!silent) {
-      createAutoBackup("حفظ تعديلات المنيو", true);
-      showToast("🎉 تم حفظ التعديلات بنجاح! التغييرات مفعلة الآن لحظياً في المنيو.", "success");
+      const bk = createAutoBackup("حفظ تعديلات المنيو", true);
+      if (projectDirHandle) {
+        syncProjectFilesToDisk({ backupEntry: bk, showFeedback: false })
+          .then(res => {
+            showToast(`🎉 تم الحفظ ومزامنة (${res.files.length} ملفات) تلقائياً: config.js و js/config.js و index.html والنسخة الاحتياطية!`, "success", 6500);
+          })
+          .catch(() => {
+            showToast("🎉 تم حفظ التعديلات لحظياً في المتصفح (تعذر التحديث المباشر على القرص).", "success");
+          });
+      } else {
+        showToast("🎉 تم حفظ التعديلات بنجاح! التغييرات مفعلة الآن لحظياً في المنيو (index.html).", "success");
+      }
+    } else if (projectDirHandle) {
+      syncProjectFilesToDisk({ backupEntry: null, showFeedback: false }).catch(() => {});
     }
   } catch (err) {
     console.error("خطأ في حفظ البيانات في localStorage:", err);
@@ -2718,18 +3118,18 @@ window.saveAllChangesLive = function(silent = false) {
   }
 };
 
-function generateConfigJsCode() {
-  saveGeneralSettingsFromInputs();
-
-  const formattedJson = JSON.stringify(appConfig, null, 2);
+function generateConfigJsCode(preBuiltCleanConfig = null) {
+  const cleanCfg = preBuiltCleanConfig || buildCleanExportConfig(true);
+  const formattedJson = JSON.stringify(cleanCfg, null, 2);
 
   const code = `/**
  * ================================================================================================
  * 👑 استمبة منيو المطاعم الذكية | Smart Restaurant Menu Template
- * ملف الإعدادات والبيانات الرئيسي: config.js (BederPOS Engine v2.5)
+ * ملف الإعدادات والبيانات الرئيسي: config.js (BederPOS Engine v2.7)
  * ================================================================================================
- * تم توليد وتصدير هذا الملف تلقائياً من لوحة التحكم
+ * المطعم: ${cleanCfg.restaurant?.name || "اسم المطعم"}${cleanCfg.restaurant?.nameEn ? ` (${cleanCfg.restaurant.nameEn})` : ""}
  * تاريخ التصدير: ${new Date().toLocaleString('ar-EG')}
+ * عدد الأقسام: ${(cleanCfg.categories || []).length} | عدد الأصناف: ${(cleanCfg.menuItems || []).length}
  * ================================================================================================
  */
 
@@ -2747,10 +3147,28 @@ function renderExportCode() {
   if (codeBox) {
     codeBox.textContent = generateConfigJsCode();
   }
+  updateFolderSyncUI();
 }
 
-window.downloadConfigFile = function() {
-  const code = generateConfigJsCode();
+window.downloadConfigFile = async function() {
+  const cleanCfg = buildCleanExportConfig(true);
+  appConfig = cleanCfg;
+  localStorage.setItem("restaurant_custom_config", JSON.stringify(appConfig));
+  checkStorageStatus();
+
+  const code = generateConfigJsCode(cleanCfg);
+  const bk = createAutoBackup(`تصدير config.js (${cleanCfg.restaurant?.name || "مطعم"})`, true);
+
+  let diskSynced = false;
+  if (projectDirHandle) {
+    try {
+      await syncProjectFilesToDisk({ backupEntry: bk, showFeedback: false });
+      diskSynced = true;
+    } catch (e) {
+      console.warn("تعذرت المزامنة على القرص أثناء التصدير:", e);
+    }
+  }
+
   const blob = new Blob([code], { type: "text/javascript;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -2761,13 +3179,55 @@ window.downloadConfigFile = function() {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 
-  showToast("تم تنزيل ملف (config.js) بنجاح! جاهز للنشر على GitHub.", "success");
+  showToast(
+    diskSynced
+      ? "✅ تم تنزيل config.js ومزامنة (config.js + js/config.js + index.html + BederPOS Backup web + system-features.md) على القرص تلقائياً!"
+      : "✅ تم تنزيل ملف (config.js) نظيفاً ومكتملاً بكل بيانات المطعم الجديد! استبدل به config.js و js/config.js.",
+    "success",
+    6500
+  );
+};
+
+window.downloadUpdatedIndexHtml = async function() {
+  const cleanCfg = buildCleanExportConfig(true);
+  let rawHtml = "";
+
+  try {
+    if (projectDirHandle) {
+      const idxHandle = await projectDirHandle.getFileHandle("index.html");
+      const idxFile = await idxHandle.getFile();
+      rawHtml = await idxFile.text();
+    } else {
+      const resp = await fetch("index.html");
+      if (resp.ok) rawHtml = await resp.text();
+    }
+  } catch (e) {
+    console.warn("تعذر قراءة index.html مباشرة:", e);
+  }
+
+  if (!rawHtml) {
+    showToast("لإنشاء نسخة محدثة من index.html مباشرةً، يرجى ربط مجلد المشروع أولاً أو فتح اللوحة عبر خادم محلي/GitHub.", "info", 6000);
+    return;
+  }
+
+  const patched = patchIndexHtmlWithConfig(rawHtml, cleanCfg);
+  const blob = new Blob([patched], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "index.html";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  showToast(`✅ تم تنزيل ملف index.html محدّثاً بالكامل ببيانات "${cleanCfg.restaurant?.name || "المطعم"}" (العنوان، الميتا، OG، والأيقونة)!`, "success", 6000);
 };
 
 window.copyConfigCode = function() {
   const code = generateConfigJsCode();
   navigator.clipboard.writeText(code).then(() => {
-    showToast("تم نسخ كود config.js بالكامل إلى الحافظة بنجاح!", "success");
+    showToast("تم نسخ كود config.js النظيف بالكامل إلى الحافظة بنجاح!", "success");
   }).catch(() => {
     showToast("تعذر النسخ التلقائي", "error");
   });
@@ -3001,15 +3461,29 @@ function generateSystemFeaturesDocMarkdown() {
 
 ---
 
+## 7. 🔄 المزامنة التلقائية لهوية المطعم وملفات المشروع (Auto Metadata & Project Sync)
+- **تحديث ديناميكي تلقائي لصفحة \`index.html\`**: تحديث \`<title>\` و \`<meta name="description">\` ووسوم المشاركة (\`og:title\`, \`og:description\`, \`og:image\`, \`twitter:*\`) وأيقونة الموقع (\`favicon\` و \`apple-touch-icon\`) فورياً من \`config.js\` أو \`localStorage\` بدون أي نصوص ثابتة لمطاعم سابقة.
+- **مزامنة لحظية بين التبويبات**: أي حفظ في لوحة التحكم يحدّث صفحة المنيو المفتوحة في أي تبويب آخر تلقائياً عبر \`storage\` event.
+- **تصدير نظيف ومكتمل**: دالة \`buildCleanExportConfig()\` تضمن خلو ملف \`config.js\` المُصدَّر من أي بقايا لمطعم سابق وتحديث حقوق النشر تلقائياً عند تغيير اسم المطعم.
+- **الربط المباشر مع مجلد المشروع (File System Access API)**: عند ربط مجلد المشروع يتم تحديث \`config.js\` و \`js/config.js\` و \`index.html\` وكتابة النسخة الاحتياطية داخل \`BederPOS Backup web/\` وتحديث \`system-features.md\` تلقائياً على القرص.
+
+---
+
 ## 📈 إحصائيات النظام الحالية:
+- **المطعم الحالي:** ${appConfig?.restaurant?.name || "اسم المطعم"}
 - **عدد الأقسام النشطة:** ${categoriesCount}
 - **إجمالي الأصناف المتاحة:** ${itemsCount}
 - **القالب النشط حالياً:** ${activeTheme.name}
 `;
 }
 
-window.downloadSystemFeaturesDoc = function() {
+window.downloadSystemFeaturesDoc = async function() {
   const content = generateSystemFeaturesDocMarkdown();
+  if (projectDirHandle) {
+    try {
+      await writeTextFileToDir(projectDirHandle, ["system-features.md"], content);
+    } catch (e) {}
+  }
   const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -3031,10 +3505,15 @@ function createDefaultConfigSkeleton() {
       description: "مطعم متميز بتقديم أشهى الوجبات السريعة بأعلى جودة.",
       currency: "ج.م",
       currencyFull: "جنيه مصري",
-      logo: { type: "image", imageUrl: "" },
-      announcement: { enabled: true, openText: "المطعم مفتوح الآن 🟢", closedText: "المطعم مغلق الآن 🔴" },
+      logo: {
+        type: "svg",
+        imageUrl: "",
+        fallbackSvg: `<svg class="flame-svg" viewBox="0 0 24 24" fill="currentColor" width="36" height="36"><path d="M5 16L3 5L8.5 10L12 4L15.5 10L21 5L19 16H5ZM19 19C19 19.55 18.55 20 18 20H6C5.45 20 5 19.55 5 19V17H19V19Z"/></svg>`
+      },
+      announcement: { enabled: true, openText: "المطعم مفتوح الآن لاستقبال طلباتكم 🟢", closedText: "المطعم مغلق الآن 🔴" },
       schedule: { displayHours: "يومياً من 11:00 ص حتى 3:00 ص", openHour: 11, closeHour: 3, isOvernight: true },
-      contact: { whatsappOrderNumber: "201030104997", whatsappDisplay: "01030104997", phoneNumbers: [] }
+      contact: { whatsappOrderNumber: "", whatsappDisplay: "", facebookUrl: "", instagramUrl: "", phoneNumbers: [] },
+      footer: { copyright: `© ${new Date().getFullYear()} جميع الحقوق محفوظة.`, credits: "صُممت القائمة بتجربة مستخدم عصرية وسريعة ⚡" }
     },
     categories: [
       { id: "all", name: "جميع الأصناف", image: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80", icon: "fa-solid fa-layer-group" }

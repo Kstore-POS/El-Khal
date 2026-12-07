@@ -35,36 +35,53 @@ function loadActiveConfig() {
     : (typeof RESTAURANT_CONFIG !== "undefined" ? RESTAURANT_CONFIG : null);
 }
 
-const CONFIG = loadActiveConfig();
+let CONFIG = null;
+let RESTAURANT = null;
+let SCHEDULE_CONFIG = null;
+let CURRENCY = "ج.م";
+let CURRENCY_FULL = "جنيه مصري";
+let menuData = [];
+let CATEGORIES = [];
+let categoryNames = {};
 
-// التأكد من توفر البيانات الأساسية أو تطبيق قيم افتراضية آمنة
-const RESTAURANT = (CONFIG && CONFIG.restaurant) ? CONFIG.restaurant : {
-  name: "اسم المطعم",
-  nameEn: "Restaurant Name",
-  tagline: "أشهى المأكولات والوجبات الطازجة 👑",
-  description: "أهلاً بكم في مطعمنا، يسعدنا تقديم أفضل وأشهى الوجبات.",
-  currency: "ج.م",
-  currencyFull: "جنيه مصري",
-  logo: { type: "svg", fallbackSvg: `<svg viewBox="0 0 24 24" fill="currentColor" width="36" height="36"><path d="M12 2L2 22h20L12 2z"/></svg>` },
-  announcement: { enabled: true, openText: "المطعم مفتوح الآن لاستقبال طلباتكم 🟢", closedText: "المطعم مغلق الآن 🔴" },
-  schedule: { displayHours: "يومياً من 11:00 ص حتى 3:00 ص", openHour: 11, closeHour: 3, isOvernight: true },
-  contact: { whatsappOrderNumber: "201030104997", whatsappDisplay: "01030104997", facebookUrl: "", phoneNumbers: [] },
-  footer: { copyright: "© 2026 جميع الحقوق محفوظة.", credits: "منيو تفاعلي ذكي ⚡" }
-};
+function refreshConfigState() {
+  CONFIG = loadActiveConfig();
 
-const SCHEDULE_CONFIG = RESTAURANT.schedule;
-const CURRENCY = RESTAURANT.currency || "ج.م";
-const CURRENCY_FULL = RESTAURANT.currencyFull || "جنيه مصري";
-const menuData = (CONFIG && CONFIG.menuItems) ? CONFIG.menuItems : [];
-const CATEGORIES = (CONFIG && CONFIG.categories) ? CONFIG.categories : [
-  { id: "all", name: "جميع الأصناف", image: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80" }
-];
+  // التأكد من توفر البيانات الأساسية أو تطبيق قيم افتراضية محايدة آمنة بدون بيانات مطعم سابق
+  RESTAURANT = (CONFIG && CONFIG.restaurant) ? CONFIG.restaurant : {
+    name: "اسم المطعم",
+    nameEn: "Restaurant Name",
+    tagline: "أشهى المأكولات والوجبات الطازجة 👑",
+    description: "أهلاً بكم في مطعمنا، يسعدنا تقديم أفضل وأشهى الوجبات.",
+    currency: "ج.م",
+    currencyFull: "جنيه مصري",
+    logo: { type: "svg", fallbackSvg: `<svg viewBox="0 0 24 24" fill="currentColor" width="36" height="36"><path d="M5 16L3 5L8.5 10L12 4L15.5 10L21 5L19 16H5ZM19 19C19 19.55 18.55 20 18 20H6C5.45 20 5 19.55 5 19V17H19V19Z"/></svg>` },
+    announcement: { enabled: true, openText: "المطعم مفتوح الآن لاستقبال طلباتكم 🟢", closedText: "المطعم مغلق الآن 🔴" },
+    schedule: { displayHours: "يومياً من 11:00 ص حتى 3:00 ص", openHour: 11, closeHour: 3, isOvernight: true },
+    contact: { whatsappOrderNumber: "", whatsappDisplay: "", facebookUrl: "", instagramUrl: "", phoneNumbers: [] },
+    footer: { copyright: `© ${new Date().getFullYear()} جميع الحقوق محفوظة.`, credits: "منيو تفاعلي ذكي ⚡" }
+  };
 
-// إنشاء خريطة أسماء الأقسام بالعربية ديناميكياً
-const categoryNames = {};
-CATEGORIES.forEach(cat => {
-  categoryNames[cat.id] = cat.name;
-});
+  if (!RESTAURANT.contact) RESTAURANT.contact = { whatsappOrderNumber: "", whatsappDisplay: "", phoneNumbers: [] };
+  if (!RESTAURANT.schedule) RESTAURANT.schedule = { displayHours: "", openHour: 11, closeHour: 3, isOvernight: true };
+  if (!RESTAURANT.logo) RESTAURANT.logo = { type: "svg" };
+
+  SCHEDULE_CONFIG = RESTAURANT.schedule;
+  CURRENCY = RESTAURANT.currency || "ج.م";
+  CURRENCY_FULL = RESTAURANT.currencyFull || "جنيه مصري";
+  menuData = (CONFIG && Array.isArray(CONFIG.menuItems)) ? CONFIG.menuItems : [];
+  CATEGORIES = (CONFIG && Array.isArray(CONFIG.categories) && CONFIG.categories.length > 0) ? CONFIG.categories : [
+    { id: "all", name: "جميع الأصناف", image: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80" }
+  ];
+
+  // إنشاء خريطة أسماء الأقسام بالعربية ديناميكياً
+  categoryNames = {};
+  CATEGORIES.forEach(cat => {
+    categoryNames[cat.id] = cat.name;
+  });
+}
+
+refreshConfigState();
 
 // ==========================================================================
 // 2. حالة التطبيق اللحظية (Application State)
@@ -141,10 +158,96 @@ function initDOM() {
 // 3. التوليد الديناميكي لكافة أقسام الصفحة من ملف البيانات (Dynamic Rendering)
 // ==========================================================================
 
+// إنشاء أيقونة SVG ديناميكية متناسقة مع ألوان هوية المطعم كأيقونة احتياطية للـ Favicon
+function buildBrandedFaviconDataUri() {
+  const primary = (CONFIG && CONFIG.theme && CONFIG.theme.primaryColor) ? CONFIG.theme.primaryColor : "#ff5722";
+  const secondary = (CONFIG && CONFIG.theme && CONFIG.theme.secondaryColor) ? CONFIG.theme.secondaryColor : primary;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${primary}"/><stop offset="100%" stop-color="${secondary}"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><path fill="#ffffff" d="M16 42L12 20L23 30L32 16L41 30L52 20L48 42H16ZM48 48C48 49.65 46.65 51 45 51H19C17.35 51 16 49.65 16 48V45H48V48Z"/></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+
+// تعيين أو إنشاء وسم Meta في <head>
+function upsertMetaTag(attrName, attrVal, contentVal) {
+  let el = document.querySelector(`meta[${attrName}="${attrVal}"]`);
+  if (!el) {
+    el = document.createElement("meta");
+    el.setAttribute(attrName, attrVal);
+    document.head.appendChild(el);
+  }
+  el.setAttribute("content", contentVal || "");
+}
+
+// مزامنة تلقائية كاملة لوسوم الصفحة (<title>, description, og:*, twitter:*, favicon) من بيانات المطعم الحالية
+function syncPageMetadata() {
+  if (!RESTAURANT) return;
+
+  const rName = RESTAURANT.name || "المنيو الرقمي";
+  const rNameEn = RESTAURANT.nameEn || "";
+  const rTagline = RESTAURANT.tagline || "قائمة الطعام";
+  const fullTitle = `${rName}${rNameEn ? ` | ${rNameEn}` : ""} - ${rTagline}`;
+  const description = RESTAURANT.description || `${rName} - ${rTagline}`;
+
+  // اختيار أفضل صورة للمشاركة (شعار المطعم إذا كان صورة، وإلا صورة أول صنف متاح)
+  let shareImage = "";
+  if (RESTAURANT.logo && RESTAURANT.logo.type === "image" && RESTAURANT.logo.imageUrl) {
+    shareImage = RESTAURANT.logo.imageUrl;
+  } else if (Array.isArray(menuData) && menuData.length > 0) {
+    const firstWithImg = menuData.find(item => item && item.image);
+    if (firstWithImg) shareImage = firstWithImg.image;
+  }
+
+  // 1. تحديث <title>
+  document.title = fullTitle;
+
+  // 2. تحديث <meta name="description">
+  upsertMetaTag("name", "description", description);
+
+  // 3. تحديث وسوم Open Graph (og:title, og:description, og:image, og:site_name)
+  upsertMetaTag("property", "og:type", "website");
+  upsertMetaTag("property", "og:site_name", rName);
+  upsertMetaTag("property", "og:title", fullTitle);
+  upsertMetaTag("property", "og:description", description);
+  upsertMetaTag("property", "og:image", shareImage);
+
+  // 4. تحديث وسوم Twitter Card
+  upsertMetaTag("name", "twitter:card", "summary_large_image");
+  upsertMetaTag("name", "twitter:title", fullTitle);
+  upsertMetaTag("name", "twitter:description", description);
+  upsertMetaTag("name", "twitter:image", shareImage);
+
+  // 5. تحديث أيقونة الموقع (Favicon & Apple Touch Icon)
+  const faviconHref = (RESTAURANT.logo && RESTAURANT.logo.type === "image" && RESTAURANT.logo.imageUrl)
+    ? RESTAURANT.logo.imageUrl
+    : buildBrandedFaviconDataUri();
+
+  let favLink = document.getElementById("dynamicFavicon") || document.querySelector('link[rel="icon"], link[rel="shortcut icon"]');
+  if (!favLink) {
+    favLink = document.createElement("link");
+    favLink.id = "dynamicFavicon";
+    favLink.rel = "icon";
+    document.head.appendChild(favLink);
+  }
+  if (faviconHref.startsWith("data:image/svg+xml")) {
+    favLink.type = "image/svg+xml";
+  } else {
+    favLink.removeAttribute("type");
+  }
+  favLink.href = faviconHref;
+
+  let appleLink = document.getElementById("dynamicAppleIcon") || document.querySelector('link[rel="apple-touch-icon"]');
+  if (!appleLink) {
+    appleLink = document.createElement("link");
+    appleLink.id = "dynamicAppleIcon";
+    appleLink.rel = "apple-touch-icon";
+    document.head.appendChild(appleLink);
+  }
+  appleLink.href = faviconHref;
+}
+
 // توليد الهيدر والشعار وهوية المطعم
 function renderBrandAndHeader() {
-  // تحديث عنوان الصفحة في المتصفح
-  document.title = `${RESTAURANT.name} | ${RESTAURANT.tagline || 'قائمة الطعام'}`;
+  // مزامنة عنوان الصفحة ووسوم الميتا ووسوم المشاركة والأيقونة تلقائياً
+  syncPageMetadata();
 
   // تحديث الشعار
   const logoBox = document.getElementById("logoContainer");
@@ -155,11 +258,13 @@ function renderBrandAndHeader() {
           src="${RESTAURANT.logo.imageUrl}" 
           alt="${RESTAURANT.name}" 
           style="width: 100%; height: 100%; object-fit: cover; border-radius: inherit;" 
-          onerror="this.outerHTML='${RESTAURANT.logo.fallbackSvg || ''}';"
+          onerror="this.outerHTML='<svg class=\\'flame-svg\\' viewBox=\\'0 0 24 24\\' fill=\\'currentColor\\' width=\\'36\\' height=\\'36\\'><path d=\\'M5 16L3 5L8.5 10L12 4L15.5 10L21 5L19 16H5ZM19 19C19 19.55 18.55 20 18 20H6C5.45 20 5 19.55 5 19V17H19V19Z\\'/></svg>';"
         >
       `;
     } else if (RESTAURANT.logo && RESTAURANT.logo.fallbackSvg) {
       logoBox.innerHTML = RESTAURANT.logo.fallbackSvg;
+    } else {
+      logoBox.innerHTML = `<svg class="flame-svg" viewBox="0 0 24 24" fill="currentColor" width="36" height="36"><path d="M5 16L3 5L8.5 10L12 4L15.5 10L21 5L19 16H5ZM19 19C19 19.55 18.55 20 18 20H6C5.45 20 5 19.55 5 19V17H19V19Z"/></svg>`;
     }
   }
 
@@ -172,6 +277,12 @@ function renderBrandAndHeader() {
 
   const cartTitle = document.getElementById("cartDrawerTitle");
   if (cartTitle) cartTitle.textContent = `سلة طلباتك - ${RESTAURANT.name}`;
+
+  // تحديث نص البحث التوضيحي باسم المطعم الحالي
+  const searchEl = document.getElementById("menuSearchInput");
+  if (searchEl && RESTAURANT.name) {
+    searchEl.placeholder = `ابحث في منيو ${RESTAURANT.name}...`;
+  }
 
   // ساعات العمل
   const hoursEl = document.getElementById("heroWorkingHoursText");
@@ -317,9 +428,12 @@ function renderFooter() {
   // الشعار واسم المطعم في الفوتر
   const footerLogo = document.getElementById("footerLogo");
   if (footerLogo) {
+    const footerLogoVisual = (RESTAURANT.logo && RESTAURANT.logo.type === "image" && RESTAURANT.logo.imageUrl)
+      ? `<img src="${RESTAURANT.logo.imageUrl}" alt="${RESTAURANT.name}" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;" onerror="this.outerHTML='<i class=\\'fa-solid fa-crown text-accent\\'></i>';">`
+      : (RESTAURANT.logo.fallbackSvg || '<i class="fa-solid fa-crown text-accent"></i>');
     footerLogo.innerHTML = `
-      <div class="logo-icon-wrap small" style="width: 36px; height: 36px; min-width: 36px; max-width: 36px; display: inline-flex; align-items: center; justify-content: center;">
-        ${RESTAURANT.logo.fallbackSvg || '<i class="fa-solid fa-crown text-accent"></i>'}
+      <div class="logo-icon-wrap small" style="width: 36px; height: 36px; min-width: 36px; max-width: 36px; display: inline-flex; align-items: center; justify-content: center; overflow: hidden;">
+        ${footerLogoVisual}
       </div>
       <h4>${RESTAURANT.name} ${RESTAURANT.nameEn ? `(${RESTAURANT.nameEn})` : ''}</h4>
     `;
@@ -1578,8 +1692,21 @@ function applyThemeFromConfig() {
 // ==========================================================================
 // 12. تشغيل وتهيئة التطبيق (Bootstrap Application)
 // ==========================================================================
-function initApp() {
+function syncMenuLiveFromConfig() {
+  refreshConfigState();
   applyThemeFromConfig();
+  syncPageMetadata();
+  renderTemplateFromConfig();
+  updateRestaurantStatus();
+  updateCategoryCounts();
+  state.currentCategory = "all";
+  renderProducts();
+}
+
+function initApp() {
+  refreshConfigState();
+  applyThemeFromConfig();
+  syncPageMetadata();
   initDOM();
   renderTemplateFromConfig();
   updateRestaurantStatus();
@@ -1589,6 +1716,13 @@ function initApp() {
   loadCartFromStorage();
   console.log(`👑 تم تحميل منيو "${RESTAURANT.name}" بنجاح!`);
 }
+
+// مزامنة تلقائية فورية بين التبويبات: عند حفظ أي تعديل في لوحة التحكم تتحدث صفحة المنيو والميتا لحظياً
+window.addEventListener("storage", (e) => {
+  if (e.key === "restaurant_custom_config") {
+    syncMenuLiveFromConfig();
+  }
+});
 
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", initApp);

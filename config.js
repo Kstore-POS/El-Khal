@@ -1,10 +1,11 @@
 /**
  * ================================================================================================
  * 👑 استمبة منيو المطاعم الذكية | Smart Restaurant Menu Template
- * ملف الإعدادات والبيانات الرئيسي: config.js (BederPOS Engine v2.5)
+ * ملف الإعدادات والبيانات الرئيسي: config.js (BederPOS Engine v2.7)
  * ================================================================================================
- * تم توليد وتصدير هذا الملف تلقائياً من لوحة التحكم
- * تاريخ التصدير: ٧‏/١٢‏/٢٠٢٦، ٤:٣٧:٤٢ ص
+ * المطعم: مطعم الخال (El Khal)
+ * تاريخ التصدير: ٧‏/١٢‏/٢٠٢٦، ٥:١٥:٠٧ ص
+ * عدد الأقسام: 15 | عدد الأصناف: 102
  * ================================================================================================
  */
 
@@ -12,7 +13,7 @@ const RESTAURANT_CONFIG = {
   "restaurant": {
     "name": "مطعم الخال",
     "nameEn": "El Khal",
-    "tagline": "El Khal • مطعم الخال  المشويات علي أصولها ",
+    "tagline": "El Khal • مطعم الخال  المشويات علي أصولها",
     "description": "مطعم الخال - روّاد المشويات والأكل علي أصوله ، نقدم لكم يومياً اكلات بأعلى معايير الجودة وتتبيلات ملوكية خاصة.",
     "currency": "ج.م",
     "currencyFull": "جنيه مصري",
@@ -41,7 +42,7 @@ const RESTAURANT_CONFIG = {
     },
     "footer": {
       "copyright": "© 2026 BederPOS جميع الحقوق محفوظة.",
-      "credits": "صُممت القائمة بتجربة مستخدم عصرية وسريعة "
+      "credits": "صُممت القائمة بتجربة مستخدم عصرية وسريعة"
     }
   },
   "paymentMethods": [
@@ -271,8 +272,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -286,8 +287,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -301,8 +302,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -316,8 +317,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -365,8 +366,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -380,8 +381,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -395,8 +396,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -410,8 +411,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -425,8 +426,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -457,8 +458,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -472,8 +473,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -487,8 +488,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -502,8 +503,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -517,8 +518,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -532,8 +533,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -547,8 +548,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -562,8 +563,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -577,8 +578,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -592,8 +593,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -607,8 +608,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -622,8 +623,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -637,8 +638,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -652,8 +653,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -667,8 +668,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -682,8 +683,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -697,8 +698,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -712,8 +713,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -727,8 +728,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -776,8 +777,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -791,8 +792,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -806,8 +807,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -821,8 +822,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -836,8 +837,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -851,8 +852,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -866,8 +867,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -881,8 +882,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -896,8 +897,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -911,8 +912,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -926,8 +927,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -941,8 +942,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -956,8 +957,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -971,8 +972,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -986,8 +987,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1001,8 +1002,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1016,8 +1017,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1048,8 +1049,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1063,8 +1064,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1095,8 +1096,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1110,8 +1111,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1125,8 +1126,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1140,8 +1141,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1155,8 +1156,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1170,8 +1171,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1185,8 +1186,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1200,8 +1201,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1215,8 +1216,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1230,8 +1231,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1245,8 +1246,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1260,8 +1261,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1275,8 +1276,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1290,8 +1291,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1305,8 +1306,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1320,8 +1321,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1335,8 +1336,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1350,8 +1351,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1365,8 +1366,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1380,8 +1381,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1395,8 +1396,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1410,8 +1411,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1425,8 +1426,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1440,8 +1441,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1455,8 +1456,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1470,8 +1471,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1485,8 +1486,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1500,8 +1501,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1515,8 +1516,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1530,8 +1531,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1545,8 +1546,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1560,8 +1561,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1575,8 +1576,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1590,8 +1591,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1605,8 +1606,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1620,8 +1621,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1635,8 +1636,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1650,8 +1651,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1665,8 +1666,8 @@ const RESTAURANT_CONFIG = {
       "sizes": [],
       "calories": 0,
       "prepTime": "10-15 دقيقة",
-      "description": "",
       "image": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80",
+      "description": "",
       "tags": [],
       "isAvailable": true
     },
@@ -1757,9 +1758,7 @@ const RESTAURANT_CONFIG = {
     }
   ],
   "theme": {
-    "id": "sunset-amber",
-    "name": "غروب العنبر الدافئ (Sunset Amber)",
-    "desc": "عنبر دافئ ونحاسي جذاب للمشويات والشاورما ومطاعم اللحوم",
+    "activeThemeId": "sunset-amber",
     "primaryColor": "#d97706",
     "secondaryColor": "#f59e0b",
     "bgBody": "#120d08",
@@ -1767,8 +1766,7 @@ const RESTAURANT_CONFIG = {
     "bgCard": "#261e12",
     "textColor": "#fffbeb",
     "borderRadius": "14px",
-    "isLight": false,
-    "activeThemeId": "sunset-amber"
+    "isLight": false
   }
 };
 
