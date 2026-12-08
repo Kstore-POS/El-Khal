@@ -661,12 +661,25 @@
       <div class="container footer-bottom-inner" id="footerBottomInner">
         <p id="footerCopyright">© 2026 جميع الحقوق محفوظة.</p>
         <p class="credits" id="footerCredits">صُممت القائمة بتجربة مستخدم عصرية وسريعة ⚡</p>
-        <div class="footer-admin-link-wrap" style="margin-top: 0.75rem;">
-          <a href="admin.html" class="admin-dashboard-btn" style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; color: #9ca3af; text-decoration: none; padding: 5px 14px; border-radius: 9999px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); transition: all 0.2s;" onmouseover="this.style.color='#ff5722'; this.style.borderColor='rgba(255,87,34,0.4)';" onmouseout="this.style.color='#9ca3af'; this.style.borderColor='rgba(255,255,255,0.1)';">
+        <!-- رابط لوحة التحكم مخفي عن العملاء (v3.1): يظهر فقط بإضافة ?admin=bederpos لرابط المنيو -->
+        <div class="footer-admin-link-wrap" id="footerAdminLinkWrap" style="margin-top: 0.75rem; display: none;">
+          <a href="admin.html" class="admin-dashboard-btn" rel="nofollow" style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; color: #9ca3af; text-decoration: none; padding: 5px 14px; border-radius: 9999px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); transition: all 0.2s;" onmouseover="this.style.color='#ff5722'; this.style.borderColor='rgba(255,87,34,0.4)';" onmouseout="this.style.color='#9ca3af'; this.style.borderColor='rgba(255,255,255,0.1)';">
             <i class="fa-solid fa-sliders"></i>
-            <span>لوحة التحكم الإدارية (Admin POS)</span>
+            <span>لوحة التحكم الإدارية (للمدير فقط)</span>
           </a>
         </div>
+        <script>
+          (function () {
+            try {
+              var qs = new URLSearchParams(location.search);
+              if (qs.get("admin") === "bederpos") sessionStorage.setItem("bederpos_show_admin_link", "1");
+              if (qs.get("admin") === "off") sessionStorage.removeItem("bederpos_show_admin_link");
+              if (sessionStorage.getItem("bederpos_show_admin_link") === "1") {
+                document.getElementById("footerAdminLinkWrap").style.display = "block";
+              }
+            } catch (e) {}
+          })();
+        </script>
       </div>
     </div>
   </footer>
@@ -719,6 +732,13 @@
         </label>
         <div class="direct-size-options-grid" id="directSizeOptionsGrid">
           <!-- يتم توليد أزرار الأحجام برمجياً بنقرة واحدة -->
+        </div>
+
+        <!-- إضافات اختيارية وملاحظة الصنف (v3.2) -->
+        <div id="directSizeAddonsBox" class="item-addons-box" style="display:none;"></div>
+        <div class="item-note-box" style="margin-top:0.75rem;">
+          <label class="direct-size-label" for="directSizeItemNote"><i class="fa-solid fa-pen-to-square text-accent"></i> ملاحظة خاصة بالصنف (اختياري):</label>
+          <input type="text" id="directSizeItemNote" class="order-form-input" placeholder="مثال: بدون بصل، تسوية زيادة، صوص جانبي...">
         </div>
       </div>
     </div>
@@ -813,7 +833,7 @@
           </div>
         </div>
 
-        <!-- 5. اسم العميل (اختياري) -->
+        <!-- 5. اسم العميل ورقم الهاتف (يُحفظان تلقائياً للطلبات القادمة) -->
         <div class="form-field-block">
           <label for="orderCustomerNameInput" class="form-field-label">اسم العميل (اختياري):</label>
           <input 
@@ -821,6 +841,28 @@
             id="orderCustomerNameInput" 
             class="order-form-input" 
             placeholder="اكتب اسمك لتسجيل الطلب باسمك"
+          >
+        </div>
+
+        <div class="form-field-block">
+          <label for="orderCustomerPhoneInput" class="form-field-label">رقم الهاتف (اختياري):</label>
+          <input 
+            type="tel" 
+            id="orderCustomerPhoneInput" 
+            class="order-form-input" 
+            placeholder="مثال: 01012345678"
+            style="direction:ltr; text-align:right;"
+          >
+        </div>
+
+        <!-- 6. ملاحظة على الفاتورة -->
+        <div class="form-field-block">
+          <label for="orderInvoiceNoteInput" class="form-field-label">ملاحظة على الفاتورة (اختياري):</label>
+          <input 
+            type="text" 
+            id="orderInvoiceNoteInput" 
+            class="order-form-input" 
+            placeholder="مثال: توصيل الساعة 8، طلب شوك ومناديل، بدون شطة..."
           >
         </div>
       </div>
@@ -839,6 +881,9 @@
         <button class="checkout-whatsapp-btn" id="checkoutWhatsappBtn">
           <i class="fa-brands fa-whatsapp"></i>
           <span>إرسال الطلب عبر واتساب</span>
+        </button>
+        <button type="button" class="clear-cart-btn" id="openMyOrdersBtn" onclick="openMyOrdersModal()" style="background:rgba(56,189,248,0.12); color:#38bdf8; border-color:rgba(56,189,248,0.35);">
+          <i class="fa-solid fa-receipt"></i> متابعة طلباتي
         </button>
         <button class="clear-cart-btn" id="clearCartBtn">
           <i class="fa-solid fa-trash-can"></i> إفراغ السلة
@@ -874,5 +919,21 @@
       document.body.appendChild(fallbackScript);
     }
   </script>
+  <!-- نافذة متابعة طلبات العميل (My Orders Modal - v3.2) -->
+  <div class="modal-backdrop direct-size-modal-backdrop" id="myOrdersModal" onclick="closeMyOrdersModal()" aria-hidden="true">
+    <div class="direct-size-dialog" style="max-width:540px;" onclick="event.stopPropagation()">
+      <div class="direct-size-header">
+        <div class="direct-size-title-group">
+          <span class="direct-size-tag"><i class="fa-solid fa-receipt"></i> سجل الطلبات</span>
+          <h3 class="direct-size-product-name">طلباتي ومتابعة الحالة</h3>
+          <p class="direct-size-product-desc">متابعة حالة طلباتك المرسلة (قيد الانتظار / مؤكد / مرفوض)</p>
+        </div>
+        <button type="button" class="direct-size-close-btn" onclick="closeMyOrdersModal()" aria-label="إغلاق">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="direct-size-body" id="myOrdersListBody" style="max-height:65vh; overflow-y:auto;"></div>
+    </div>
+  </div>
 </body>
 </html>

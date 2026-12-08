@@ -749,29 +749,138 @@ function renderProducts() {
   grid.appendChild(fragment);
 }
 
+// ==========================================================================
+// أدوات مساعدة عامة (v3.1): الهروب الآمن للنصوص + البحث المرن بالمعرّف + التسعير بالوزن
+// ==========================================================================
+// (إصلاح v3.1) كانت escapeHtml غير معرّفة مما يُسقط openDirectSizeModal بخطأ صامت
+// فلا يحدث شيء عند الضغط على الأصناف متعددة الأحجام.
+function escapeHtml(str) {
+  return String(str == null ? "" : str)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+window.escapeHtml = escapeHtml;
+
+// بحث مرن عن الصنف (يتجاهل اختلاف نوع المعرّف رقم/نص)
+function findMenuItem(productId) {
+  if (!Array.isArray(menuData)) return null;
+  return menuData.find(p => String(p.id) === String(productId)) || null;
+}
+
+function getItemSizes(item) {
+  if (!item || !Array.isArray(item.sizes)) return [];
+  return item.sizes
+    .map(s => ({
+      name: String((s && (s.name || s.label || s.size)) || "").trim(),
+      price: Number(s && s.price) || 0,
+      originalPrice: Number(s && s.originalPrice) || 0
+    }))
+    .filter(s => s.name);
+}
+
+function getDiscountInfo(price, originalPrice) {
+  const p = Number(price) || 0;
+  const oldP = Number(originalPrice) || 0;
+  if (oldP > p && p > 0) {
+    const pct = Math.round(((oldP - p) / oldP) * 100);
+    return { hasDiscount: true, oldPrice: oldP, newPrice: p, pct };
+  }
+  return { hasDiscount: false, oldPrice: 0, newPrice: p, pct: 0 };
+}
+
+function getItemAddons(item) {
+  if (!item || !Array.isArray(item.addons)) return [];
+  return item.addons
+    .map(a => ({ name: String((a && a.name) || "").trim(), price: Math.max(0, Number(a && a.price) || 0) }))
+    .filter(a => a.name);
+}
+
+function renderAddonsHtml(addons, prefix) {
+  if (!addons || !addons.length) return "";
+  return `<label class="direct-size-label" style="margin-top:0.5rem;"><i class="fa-solid fa-puzzle-piece text-accent"></i> إضافات اختيارية:</label>` +
+    addons.map((ad, idx) => `
+      <label class="addon-check-row">
+        <span style="display:flex; align-items:center; gap:0.5rem;">
+          <input type="checkbox" class="${prefix}-addon-cb" data-idx="${idx}" data-name="${escapeHtml(ad.name)}" data-price="${ad.price}" onchange="if(typeof refreshWeightModalUI==='function' && '${prefix}'==='weight') refreshWeightModalUI(false); if(typeof refreshQuickViewTotal==='function' && '${prefix}'==='qv') refreshQuickViewTotal();">
+          <span>${escapeHtml(ad.name)}</span>
+        </span>
+        <span class="addon-check-price">+${ad.price.toFixed(0)} ${CURRENCY}</span>
+      </label>`).join("");
+}
+
+function readSelectedAddons(prefix) {
+  const list = [];
+  document.querySelectorAll(`.${prefix}-addon-cb:checked`).forEach(cb => {
+    list.push({ name: cb.dataset.name, price: Number(cb.dataset.price) || 0 });
+  });
+  return list;
+}
+
+function itemHasSizes(item) {
+  return !!(item && item.hasSizes && getItemSizes(item).length > 0);
+}
+
+function isWeightItem(item) {
+  return !!(item && item.pricingType === "weight" && Number(item.pricePerKg || item.price) > 0);
+}
+
+function getItemPricePerKg(item) {
+  return Number(item.pricePerKg || item.price) || 0;
+}
+
+function getItemWeightPresets(item) {
+  let presets = Array.isArray(item.weightPresets) ? item.weightPresets.map(Number).filter(n => n > 0) : [];
+  if (!presets.length) presets = [0.25, 0.5, 0.75, 1];
+  return Array.from(new Set(presets)).sort((a, b) => a - b);
+}
+
+function formatWeightLabel(kg) {
+  kg = Number(kg) || 0;
+  const map = { 0.125: "ثمن كيلو", 0.25: "ربع كيلو", 0.5: "نص كيلو", 0.75: "تلت أرباع كيلو", 1: "كيلو", 1.5: "كيلو ونص", 2: "2 كيلو" };
+  const key = Math.round(kg * 1000) / 1000;
+  if (map[key]) return map[key];
+  if (kg < 1) return `${Math.round(kg * 1000)} جرام`;
+  return `${(Math.round(kg * 1000) / 1000).toString()} كيلو`;
+}
+window.formatWeightLabel = formatWeightLabel;
+
 // دالة إنشاء بطاقة الصنف المستطيلة المدمجة للموبايل
 function createProductCard(item) {
   const isAvailable = item.isAvailable !== false;
-  const hasSizes = !!(item.hasSizes && item.sizes && item.sizes.length > 0);
-  const minPrice = hasSizes ? Math.min(...item.sizes.map(s => Number(s.price) || 0)) : Number(item.price);
+  const isWeight = isWeightItem(item);
+  const hasSizes = !isWeight && itemHasSizes(item);
+  const sizesList = hasSizes ? getItemSizes(item) : [];
+  const minSizeObj = hasSizes ? sizesList.reduce((a, b) => (b.price < a.price ? b : a), sizesList[0]) : null;
+  const minPrice = isWeight ? getItemPricePerKg(item) : (hasSizes ? minSizeObj.price : Number(item.price) || 0);
+  const disc = isWeight
+    ? getDiscountInfo(minPrice, item.originalPrice)
+    : (hasSizes ? getDiscountInfo(minSizeObj.price, minSizeObj.originalPrice) : getDiscountInfo(minPrice, item.originalPrice));
+  const safeId = String(item.id).replace(/'/g, "\\'");
 
   const card = document.createElement("article");
-  card.className = `product-card-rect ${!isAvailable ? 'is-sold-out' : ''}`;
+  card.className = `product-card-rect ${!isAvailable ? 'is-sold-out' : ''} ${isWeight ? 'is-weight-item' : ''}`;
   card.setAttribute("data-id", item.id);
   
   // إذا كان الصنف متعدد الأحجام، الضغط على الكارت يفتح فوراً محدد الأحجام والكمية المباشر
-  if (hasSizes) {
-    card.setAttribute("onclick", `openDirectSizeModal('${item.id}')`);
+  if (isWeight) {
+    card.setAttribute("onclick", `openWeightModal('${safeId}')`);
+  } else if (hasSizes) {
+    card.setAttribute("onclick", `openDirectSizeModal('${safeId}')`);
   } else {
-    card.setAttribute("onclick", `openQuickView('${item.id}')`);
+    card.setAttribute("onclick", `openQuickView('${safeId}')`);
   }
 
   let badgesHtml = "";
   if (!isAvailable) {
     badgesHtml += `<span class="badge-tag sold-out"><i class="fa-solid fa-ban"></i> نفدت الكمية</span>`;
   }
-  if (hasSizes) {
-    badgesHtml += `<span class="badge-has-sizes"><i class="fa-solid fa-layer-group"></i> ${item.sizes.length} أحجام</span>`;
+  if (isWeight) {
+    badgesHtml += `<span class="badge-has-sizes badge-by-weight"><i class="fa-solid fa-scale-balanced"></i> بالوزن</span>`;
+  } else if (hasSizes) {
+    badgesHtml += `<span class="badge-has-sizes"><i class="fa-solid fa-layer-group"></i> ${getItemSizes(item).length} أحجام</span>`;
+  }
+  if (disc.hasDiscount) {
+    badgesHtml += `<span class="badge-tag badge-discount-tag"><i class="fa-solid fa-percent"></i> خصم ${disc.pct}%</span>`;
   }
   if (item.tags && item.tags.includes("bestseller")) {
     badgesHtml += `<span class="badge-tag bestseller"><i class="fa-solid fa-star"></i> الأكثر طلباً</span>`;
@@ -792,29 +901,46 @@ function createProductCard(item) {
          <i class="fa-solid fa-ban"></i>
          <span>نفد</span>
        </button>`;
+  } else if (isWeight) {
+    addBtnHtml = `<button type="button" class="card-rect-add-btn" onclick="event.stopPropagation(); openWeightModal('${safeId}');" aria-label="اختر وزن ${escapeHtml(item.name)}">
+         <i class="fa-solid fa-scale-balanced"></i>
+         <span>الوزن</span>
+       </button>`;
   } else if (hasSizes) {
-    addBtnHtml = `<button class="card-rect-add-btn" onclick="event.stopPropagation(); openDirectSizeModal('${item.id}');" aria-label="اختر حجم ${item.name}">
+    addBtnHtml = `<button type="button" class="card-rect-add-btn" onclick="event.stopPropagation(); openDirectSizeModal('${safeId}');" aria-label="اختر حجم ${escapeHtml(item.name)}">
          <i class="fa-solid fa-plus"></i>
          <span>إضافة</span>
        </button>`;
   } else {
-    addBtnHtml = `<button class="card-rect-add-btn" onclick="event.stopPropagation(); addToCart('${item.id}', null, 1, event);" aria-label="إضافة ${item.name} للطلب">
+    addBtnHtml = `<button type="button" class="card-rect-add-btn" onclick="event.stopPropagation(); addToCart('${safeId}', null, 1, event);" aria-label="إضافة ${escapeHtml(item.name)} للطلب">
          <i class="fa-solid fa-plus"></i>
          <span>إضافة</span>
        </button>`;
   }
 
-  const priceHtml = hasSizes
+  const oldPriceHtml = disc.hasDiscount ? `<span class="price-old-strike">${disc.oldPrice.toFixed(0)}</span>` : "";
+  const priceHtml = isWeight
+    ? `<div class="card-rect-price-col">
+         <span class="price-from-txt">سعر الكيلو</span>
+         <div class="card-rect-price-row" style="margin-top:0;">
+           <span class="price-val">${minPrice.toFixed(0)}</span>
+           <span class="price-cur">${CURRENCY} / كجم</span>
+           ${oldPriceHtml}
+         </div>
+       </div>`
+    : hasSizes
     ? `<div class="card-rect-price-col">
          <span class="price-from-txt">يبدأ من</span>
          <div class="card-rect-price-row" style="margin-top:0;">
            <span class="price-val">${minPrice.toFixed(0)}</span>
            <span class="price-cur">${CURRENCY}</span>
+           ${oldPriceHtml}
          </div>
        </div>`
     : `<div class="card-rect-price-row">
          <span class="price-val">${minPrice.toFixed(0)}</span>
          <span class="price-cur">${CURRENCY}</span>
+         ${oldPriceHtml}
          <span class="card-rect-click-hint">اضغط للمكونات 👈</span>
        </div>`;
 
@@ -826,7 +952,7 @@ function createProductCard(item) {
         alt="${item.name}" 
         class="card-rect-img" 
         loading="lazy" 
-        onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'100\\' height=\\'100\\'><rect fill=\\'%231f1f2a\\' width=\\'100\\' height=\\'100\\'/><text fill=\\'%23ff5722\\' font-size=\\'24\\' x=\\'50%\\' y=\\'55%\\' text-anchor=\\'middle\\'>🍽️</text></svg>';"
+        onerror="handleMenuImgError(this, '${String(item.image || '').replace(/'/g, "\\'")}')"
       >
       <span class="card-rect-info-hint" title="انقر لعرض المكونات"><i class="fa-solid fa-info"></i></span>
     </div>
@@ -882,26 +1008,44 @@ window.selectFilter = selectFilter;
 function addToCart(productId, sizeObj = null, quantity = 1, event = null) {
   if (event && event.stopPropagation) event.stopPropagation();
 
-  const item = menuData.find(p => p.id === productId);
+  const item = findMenuItem(productId);
   if (!item) return;
+  productId = item.id;
 
   if (item.isAvailable === false) {
     showToast("عذراً، هذا الصنف نفدت كميته حالياً ⚠️", "info");
     return;
   }
 
+  // صنف بالوزن بدون تحديد وزن: نفتح نافذة اختيار الوزن
+  if (isWeightItem(item) && !(sizeObj && sizeObj.weightKg)) {
+    openWeightModal(productId);
+    return;
+  }
+
   // إذا كان الصنف متعدد الأحجام ولم يتم تحديد الحجم، نفتح فوراً نافذة الأحجام والكمية المباشرة
-  if (item.hasSizes && item.sizes && item.sizes.length > 0 && !sizeObj) {
+  if (!isWeightItem(item) && itemHasSizes(item) && !sizeObj) {
     openDirectSizeModal(productId);
     return;
   }
 
-  const sizeName = sizeObj ? sizeObj.name : "";
-  const itemPrice = sizeObj ? Number(sizeObj.price) : Number(item.price);
-  const cartKey = sizeName ? `${productId}__${sizeName}` : productId;
+  const weightKg = sizeObj && sizeObj.weightKg ? Number(sizeObj.weightKg) : 0;
+  const addons = sizeObj && Array.isArray(sizeObj.addons) ? sizeObj.addons : [];
+  const itemNote = sizeObj && sizeObj.itemNote ? String(sizeObj.itemNote).trim() : "";
+  const addonsExtra = addons.reduce((s, a) => s + (Number(a.price) || 0), 0);
+  const sizeName = weightKg ? formatWeightLabel(weightKg) : (sizeObj ? (sizeObj.name || "") : "");
+  const basePrice = weightKg
+    ? Math.round(getItemPricePerKg(item) * weightKg * 100) / 100
+    : (sizeObj && sizeObj.name ? Number(sizeObj.price) : Number(item.price));
+  const itemPrice = Math.round((basePrice + addonsExtra) * 100) / 100;
+  const addonsKey = addons.map(a => a.name).sort().join(",");
+  const baseKey = weightKg
+    ? `${productId}__w${Math.round(weightKg * 1000)}`
+    : (sizeName ? `${productId}__${sizeName}` : String(productId));
+  const cartKey = (addonsKey || itemNote) ? `${baseKey}__${addonsKey}__${itemNote}` : baseKey;
   const qtyToAdd = Math.max(1, parseInt(quantity) || 1);
 
-  const existing = state.cart.find(c => (c.cartKey === cartKey || (!sizeName && c.id === productId && !c.sizeName)));
+  const existing = state.cart.find(c => (c.cartKey === cartKey));
   if (existing) {
     existing.quantity += qtyToAdd;
   } else {
@@ -910,6 +1054,10 @@ function addToCart(productId, sizeObj = null, quantity = 1, event = null) {
       id: item.id,
       name: item.name,
       sizeName: sizeName,
+      weightKg: weightKg || undefined,
+      pricePerKg: weightKg ? getItemPricePerKg(item) : undefined,
+      addons: addons.length ? addons : undefined,
+      itemNote: itemNote || undefined,
       price: itemPrice,
       image: item.image,
       quantity: qtyToAdd
@@ -1008,7 +1156,9 @@ function updateCartUI() {
           <img src="${item.image}" alt="${item.name}" class="cart-item-thumb">
           <div class="cart-item-info">
             <h5 class="cart-item-name">${item.name}</h5>
-            ${item.sizeName ? `<span class="cart-item-size-badge"><i class="fa-solid fa-tag"></i> ${item.sizeName}</span>` : ''}
+            ${item.sizeName ? `<span class="cart-item-size-badge"><i class="fa-solid ${item.weightKg ? 'fa-scale-balanced' : 'fa-tag'}"></i> ${item.sizeName}${item.weightKg ? ` (${Number(item.pricePerKg || 0).toFixed(0)} ${CURRENCY}/كجم)` : ''}</span>` : ''}
+            ${item.addons && item.addons.length ? `<div class="cart-item-addons">+ ${item.addons.map(a => `${escapeHtml(a.name)} (${a.price})`).join("، ")}</div>` : ''}
+            ${item.itemNote ? `<div class="cart-item-note"><i class="fa-regular fa-note-sticky"></i> ${escapeHtml(item.itemNote)}</div>` : ''}
             <span class="cart-item-price">${(item.price * item.quantity).toFixed(2)} ${CURRENCY}</span>
           </div>
           <div class="cart-qty-ctrls">
@@ -1095,8 +1245,13 @@ function handleWhatsappCheckout() {
       : (state.pickupTime || "خلال 20-30 دقيقة");
   }
 
-  // 3. اسم العميل (اختياري)
+  // 3. اسم العميل، رقم الهاتف، وملاحظة الفاتورة + حفظ بيانات العميل محلياً
   const customerName = DOM.orderCustomerNameInput ? DOM.orderCustomerNameInput.value.trim() : "";
+  const phoneEl = document.getElementById("orderCustomerPhoneInput");
+  const customerPhone = phoneEl ? phoneEl.value.trim() : "";
+  const invoiceNoteEl = document.getElementById("orderInvoiceNoteInput");
+  const invoiceNote = invoiceNoteEl ? invoiceNoteEl.value.trim() : "";
+  saveCustomerProfile();
 
   // 4. توقيت إنشاء الطلب
   const now = new Date();
@@ -1113,6 +1268,9 @@ function handleWhatsappCheckout() {
   if (customerName) {
     msg += `👤 *اسم العميل:* ${customerName}\n`;
   }
+  if (customerPhone) {
+    msg += `📱 *رقم الهاتف:* ${customerPhone}\n`;
+  }
   
   if (state.orderType === "delivery") {
     msg += `🛵 *نوع الطلب:* دليفري (توصيل للمنزل)\n`;
@@ -1127,13 +1285,40 @@ function handleWhatsappCheckout() {
   msg += `📋 *تفاصيل الوجبات والطلبات:*\n`;
   
   state.cart.forEach((item, idx) => {
-    const sizePart = item.sizeName ? ` [الحجم: ${item.sizeName}]` : '';
-    msg += `${idx + 1}. ${item.name}${sizePart} (${item.quantity}×) = ${(item.price * item.quantity).toFixed(2)} ${CURRENCY}\n`;
+    const sizePart = item.weightKg
+      ? ` [الوزن: ${item.sizeName} - ${Number(item.weightKg).toFixed(3).replace(/\.?0+$/, '')} كجم × ${Number(item.pricePerKg || 0).toFixed(0)} ${CURRENCY}/كجم]`
+      : (item.sizeName ? ` [الحجم: ${item.sizeName}]` : '');
+    const addonsPart = item.addons && item.addons.length ? ` + (${item.addons.map(a => a.name).join("، ")})` : '';
+    const notePart = item.itemNote ? ` [ملاحظة: ${item.itemNote}]` : '';
+    msg += `${idx + 1}. ${item.name}${sizePart}${addonsPart}${notePart} (${item.quantity}×) = ${(item.price * item.quantity).toFixed(2)} ${CURRENCY}\n`;
   });
+
+  if (invoiceNote) {
+    msg += `━━━━━━━━━━━━━━━━━━━\n`;
+    msg += `📝 *ملاحظة على الفاتورة:* ${invoiceNote}\n`;
+  }
 
   msg += `━━━━━━━━━━━━━━━━━━━\n`;
   msg += `💰 *المبلغ الإجمالي:* ${total.toFixed(2)} ${CURRENCY_FULL} (${CURRENCY})\n\n`;
   msg += `✨ *برجاء تأكيد استلام الطلب وبدء التجهيز. شكراً لاختياركم ${RESTAURANT.name}!*`;
+
+  // حفظ الطلب في سجل الطلبات المحلي للمتابعة من العميل والإدارة (v3.2)
+  saveOrderToLocalHistory({
+    id: "ORD-" + Date.now().toString(36).toUpperCase(),
+    createdAt: new Date().toISOString(),
+    createdAtDisplay: orderTimeFormatted,
+    customerName: customerName || "عميل",
+    customerPhone,
+    address,
+    orderType: state.orderType,
+    pickupTime,
+    paymentMethod: state.paymentMethod,
+    invoiceNote,
+    items: state.cart.map(c => ({ name: c.name, sizeName: c.sizeName || "", weightKg: c.weightKg, addons: c.addons, itemNote: c.itemNote, quantity: c.quantity, price: c.price })),
+    total: Math.round(total * 100) / 100,
+    status: "pending",
+    rejectionReason: ""
+  });
 
   const phone = RESTAURANT.contact.whatsappOrderNumber;
   const url = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
@@ -1149,8 +1334,9 @@ let currentQuickViewSizeIdx = 0;
 
 function selectQuickViewSize(idx, productId) {
   currentQuickViewSizeIdx = idx;
-  const item = menuData.find(p => p.id === productId);
-  if (!item || !item.sizes || !item.sizes[idx]) return;
+  const item = findMenuItem(productId);
+  const sizes = getItemSizes(item);
+  if (!item || !sizes[idx]) return;
 
   const grid = document.getElementById("modalSizesGrid");
   if (grid) {
@@ -1161,19 +1347,24 @@ function selectQuickViewSize(idx, productId) {
 
   const priceEl = document.getElementById("modalFoodPriceVal");
   if (priceEl) {
-    priceEl.textContent = Number(item.sizes[idx].price).toFixed(2);
+    priceEl.textContent = Number(sizes[idx].price).toFixed(2);
   }
 }
 window.selectQuickViewSize = selectQuickViewSize;
 
 function addCurrentQuickViewToCart(productId) {
-  const item = menuData.find(p => p.id === productId);
+  const item = findMenuItem(productId);
   if (!item) return;
 
-  let sizeObj = null;
-  if (item.hasSizes && item.sizes && item.sizes.length > 0) {
-    sizeObj = item.sizes[currentQuickViewSizeIdx] || item.sizes[0];
+  let sizeObj = {};
+  if (itemHasSizes(item)) {
+    const sizes = getItemSizes(item);
+    sizeObj = { ...(sizes[currentQuickViewSizeIdx] || sizes[0]) };
   }
+  const addons = readSelectedAddons("qv");
+  const itemNote = (document.getElementById("quickViewItemNote")?.value || "").trim();
+  sizeObj.addons = addons;
+  sizeObj.itemNote = itemNote;
 
   addToCart(productId, sizeObj);
   closeQuickView();
@@ -1187,16 +1378,22 @@ let currentDirectSizeProductId = null;
 let currentDirectSizeQty = 1;
 
 function openDirectSizeModal(productId) {
-  const item = menuData.find(p => p.id === productId);
+  const item = findMenuItem(productId);
   if (!item) return;
+  productId = item.id;
 
   if (item.isAvailable === false) {
     showToast("عذراً، هذا الصنف نفدت كميته حالياً ⚠️", "info");
     return;
   }
 
+  if (isWeightItem(item)) {
+    openWeightModal(productId);
+    return;
+  }
+
   // إذا لم يكن له أحجام، يُضاف فوراً للسلة
-  if (!item.hasSizes || !item.sizes || item.sizes.length === 0) {
+  if (!itemHasSizes(item)) {
     addToCart(productId, null, 1);
     return;
   }
@@ -1215,8 +1412,10 @@ function openDirectSizeModal(productId) {
   if (qtyValEl) qtyValEl.textContent = "1";
 
   if (grid) {
-    grid.innerHTML = item.sizes.map((sz, idx) => `
-      <button type="button" class="direct-size-choice-btn" onclick="onDirectSizeClick(${idx})">
+    grid.innerHTML = getItemSizes(item).map((sz, idx) => {
+      const sd = getDiscountInfo(sz.price, sz.originalPrice);
+      return `
+      <button type="button" class="direct-size-choice-btn" onclick="event.stopPropagation(); onDirectSizeClick(${idx})">
         <div class="sz-info-col">
           <span class="sz-name">${escapeHtml(sz.name)}</span>
           <span class="sz-badge"><i class="fa-solid fa-cart-plus"></i> إضافة فورية للطلب</span>
@@ -1224,13 +1423,24 @@ function openDirectSizeModal(productId) {
         <div class="sz-price-col">
           <span class="sz-price-num">${Number(sz.price).toFixed(0)}</span>
           <span class="sz-price-curr">${CURRENCY}</span>
+          ${sd.hasDiscount ? `<span class="price-old-strike">${sd.oldPrice.toFixed(0)}</span>` : ""}
         </div>
-      </button>
-    `).join("");
+      </button>`;
+    }).join("");
   }
+
+  const addonsBox = document.getElementById("directSizeAddonsBox");
+  const addons = getItemAddons(item);
+  if (addonsBox) {
+    addonsBox.innerHTML = renderAddonsHtml(addons, "ds");
+    addonsBox.style.display = addons.length ? "flex" : "none";
+  }
+  const noteEl = document.getElementById("directSizeItemNote");
+  if (noteEl) noteEl.value = "";
 
   if (modal) {
     modal.classList.add("active");
+    modal.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
   }
 }
@@ -1242,21 +1452,24 @@ function changeDirectSizeQty(delta) {
 }
 
 function onDirectSizeClick(sizeIdx) {
-  if (!currentDirectSizeProductId) return;
-  const item = menuData.find(p => p.id === currentDirectSizeProductId);
-  if (!item || !item.sizes || !item.sizes[sizeIdx]) return;
+  if (currentDirectSizeProductId === null) return;
+  const item = findMenuItem(currentDirectSizeProductId);
+  const sizes = getItemSizes(item);
+  if (!item || !sizes[sizeIdx]) return;
 
-  const selectedSize = item.sizes[sizeIdx];
+  const selectedSize = sizes[sizeIdx];
   const qty = currentDirectSizeQty || 1;
+  const addons = readSelectedAddons("ds");
+  const itemNote = (document.getElementById("directSizeItemNote")?.value || "").trim();
 
   // موافقة واختيار فوري مباشر: يضيف الصنف فوراً ويغلق النافذة دون أي خطوات إضافية!
-  addToCart(item.id, selectedSize, qty);
+  addToCart(item.id, { ...selectedSize, addons, itemNote }, qty);
   closeDirectSizeModal();
 }
 
 function closeDirectSizeModal() {
   const modal = document.getElementById("directSizeModal");
-  if (modal) modal.classList.remove("active");
+  if (modal) { modal.classList.remove("active"); modal.setAttribute("aria-hidden", "true"); }
   document.body.style.overflow = "";
   currentDirectSizeProductId = null;
   currentDirectSizeQty = 1;
@@ -1267,21 +1480,207 @@ window.changeDirectSizeQty = changeDirectSizeQty;
 window.onDirectSizeClick = onDirectSizeClick;
 window.closeDirectSizeModal = closeDirectSizeModal;
 
+// ==========================================================================
+// 8.2 نافذة اختيار الوزن للأصناف المسعّرة بالكيلو (Weight Picker Modal) - v3.1
+// ==========================================================================
+let currentWeightProductId = null;
+let currentWeightKg = 0;
+let currentWeightQty = 1;
+
+function ensureWeightModalDom() {
+  let modal = document.getElementById("weightPickerModal");
+  if (modal) return modal;
+  modal = document.createElement("div");
+  modal.className = "modal-backdrop direct-size-modal-backdrop weight-modal-backdrop";
+  modal.id = "weightPickerModal";
+  modal.setAttribute("aria-hidden", "true");
+  modal.onclick = () => closeWeightModal();
+  modal.innerHTML = `
+    <div class="direct-size-dialog weight-dialog" onclick="event.stopPropagation()">
+      <div class="direct-size-header">
+        <div class="direct-size-title-group">
+          <span class="direct-size-tag"><i class="fa-solid fa-scale-balanced"></i> البيع بالوزن</span>
+          <h3 class="direct-size-product-name" id="weightProductName">الصنف</h3>
+          <p class="direct-size-product-desc" id="weightProductUnitPrice"></p>
+        </div>
+        <button type="button" class="direct-size-close-btn" onclick="closeWeightModal()" aria-label="إغلاق النافذة"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="direct-size-body">
+        <label class="direct-size-label"><i class="fa-solid fa-hand-pointer text-accent"></i> اختر وزناً جاهزاً:</label>
+        <div class="weight-presets-grid" id="weightPresetsGrid"></div>
+        <label class="direct-size-label" style="margin-top:0.8rem;"><i class="fa-solid fa-keyboard text-accent"></i> أو اكتب الوزن يدوياً:</label>
+        <div class="weight-manual-row">
+          <button type="button" class="stepper-btn" onclick="stepWeight(-1)" aria-label="إنقاص الوزن"><i class="fa-solid fa-minus"></i></button>
+          <input type="number" inputmode="decimal" min="0" step="any" id="weightManualInput" class="weight-manual-input" oninput="onWeightManualInput()">
+          <select id="weightManualUnit" class="weight-manual-unit" onchange="onWeightManualInput()">
+            <option value="kg">كيلو</option>
+            <option value="g">جرام</option>
+          </select>
+          <button type="button" class="stepper-btn" onclick="stepWeight(1)" aria-label="زيادة الوزن"><i class="fa-solid fa-plus"></i></button>
+        </div>
+        <div class="direct-size-quantity-box" style="margin-top:0.8rem;">
+          <span class="direct-size-qty-label"><i class="fa-solid fa-cubes-stacked text-accent"></i> عدد العبوات:</span>
+          <div class="direct-size-qty-stepper">
+            <button type="button" class="stepper-btn" onclick="changeWeightQty(-1)" aria-label="تقليل"><i class="fa-solid fa-minus"></i></button>
+            <span class="stepper-val" id="weightQtyVal">1</span>
+            <button type="button" class="stepper-btn" onclick="changeWeightQty(1)" aria-label="زيادة"><i class="fa-solid fa-plus"></i></button>
+          </div>
+        </div>
+        <div id="weightAddonsBox" class="item-addons-box" style="display:none;"></div>
+        <div class="item-note-box" style="margin-top:0.65rem;">
+          <label class="direct-size-label" for="weightItemNote"><i class="fa-solid fa-pen-to-square text-accent"></i> ملاحظة خاصة بالصنف (اختياري):</label>
+          <input type="text" id="weightItemNote" class="order-form-input" placeholder="مثال: تقطيع رفيع، بدون شطة...">
+        </div>
+        <div class="weight-total-box">
+          <span id="weightSummaryTxt">—</span>
+          <strong id="weightTotalVal">0</strong>
+        </div>
+        <button type="button" class="modal-add-cart-btn weight-confirm-btn" id="weightConfirmBtn" onclick="confirmWeightToCart()">
+          <i class="fa-solid fa-cart-plus"></i> إضافة للسلة
+        </button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  return modal;
+}
+
+function openWeightModal(productId) {
+  const item = findMenuItem(productId);
+  if (!item) return;
+  if (item.isAvailable === false) {
+    showToast("عذراً، هذا الصنف نفدت كميته حالياً ⚠️", "info");
+    return;
+  }
+  if (!isWeightItem(item)) { openDirectSizeModal(item.id); return; }
+
+  const modal = ensureWeightModalDom();
+  currentWeightProductId = item.id;
+  currentWeightQty = 1;
+  currentWeightKg = Number(item.defaultWeight) > 0 ? Number(item.defaultWeight) : getItemWeightPresets(item)[0];
+
+  document.getElementById("weightProductName").textContent = item.name;
+  document.getElementById("weightProductUnitPrice").textContent = `سعر الكيلو: ${getItemPricePerKg(item).toFixed(0)} ${CURRENCY}`;
+  document.getElementById("weightQtyVal").textContent = "1";
+  document.getElementById("weightManualUnit").value = "kg";
+
+  const grid = document.getElementById("weightPresetsGrid");
+  grid.innerHTML = getItemWeightPresets(item).map(kg => `
+    <button type="button" class="weight-preset-btn" data-kg="${kg}" onclick="event.stopPropagation(); selectWeightPreset(${kg})">
+      <span class="wp-name">${formatWeightLabel(kg)}</span>
+      <span class="wp-price">${(getItemPricePerKg(item) * kg).toFixed(0)} ${CURRENCY}</span>
+    </button>`).join("");
+
+  const wAddonsBox = document.getElementById("weightAddonsBox");
+  const wAddons = getItemAddons(item);
+  if (wAddonsBox) {
+    wAddonsBox.innerHTML = renderAddonsHtml(wAddons, "weight");
+    wAddonsBox.style.display = wAddons.length ? "flex" : "none";
+  }
+  const wNoteEl = document.getElementById("weightItemNote");
+  if (wNoteEl) wNoteEl.value = "";
+
+  refreshWeightModalUI(true);
+  modal.classList.add("active");
+  modal.setAttribute("aria-hidden", "false");
+  document.body.style.overflow = "hidden";
+}
+
+function refreshWeightModalUI(syncInput) {
+  const item = findMenuItem(currentWeightProductId);
+  if (!item) return;
+  if (syncInput) {
+    const unit = document.getElementById("weightManualUnit").value;
+    document.getElementById("weightManualInput").value = unit === "g"
+      ? Math.round(currentWeightKg * 1000)
+      : Math.round(currentWeightKg * 1000) / 1000;
+  }
+  document.querySelectorAll("#weightPresetsGrid .weight-preset-btn").forEach(btn => {
+    btn.classList.toggle("active", Math.abs(Number(btn.dataset.kg) - currentWeightKg) < 0.0005);
+  });
+  const addonsExtra = readSelectedAddons("weight").reduce((s, a) => s + a.price, 0);
+  const total = ((getItemPricePerKg(item) * currentWeightKg) + addonsExtra) * currentWeightQty;
+  document.getElementById("weightSummaryTxt").textContent = currentWeightKg > 0
+    ? `${formatWeightLabel(currentWeightKg)}${currentWeightQty > 1 ? ` × ${currentWeightQty}` : ''} — الإجمالي:`
+    : "أدخل وزناً صحيحاً";
+  document.getElementById("weightTotalVal").textContent = `${total.toFixed(2)} ${CURRENCY}`;
+  const btn = document.getElementById("weightConfirmBtn");
+  if (btn) btn.disabled = !(currentWeightKg > 0);
+}
+
+function selectWeightPreset(kg) {
+  currentWeightKg = Number(kg) || 0;
+  refreshWeightModalUI(true);
+}
+
+function onWeightManualInput() {
+  const val = parseFloat(String(document.getElementById("weightManualInput").value).replace(",", "."));
+  const unit = document.getElementById("weightManualUnit").value;
+  currentWeightKg = val > 0 ? (unit === "g" ? val / 1000 : val) : 0;
+  refreshWeightModalUI(false);
+}
+
+function stepWeight(dir) {
+  const item = findMenuItem(currentWeightProductId);
+  if (!item) return;
+  const step = Number(item.weightStep) > 0 ? Number(item.weightStep) : 0.25;
+  currentWeightKg = Math.max(step, Math.round((currentWeightKg + dir * step) * 1000) / 1000);
+  refreshWeightModalUI(true);
+}
+
+function changeWeightQty(delta) {
+  currentWeightQty = Math.max(1, currentWeightQty + delta);
+  document.getElementById("weightQtyVal").textContent = currentWeightQty;
+  refreshWeightModalUI(false);
+}
+
+function confirmWeightToCart() {
+  if (currentWeightProductId === null || !(currentWeightKg > 0)) {
+    showToast("برجاء اختيار أو كتابة وزن صحيح ⚖️", "info");
+    return;
+  }
+  const addons = readSelectedAddons("weight");
+  const itemNote = (document.getElementById("weightItemNote")?.value || "").trim();
+  addToCart(currentWeightProductId, { weightKg: Math.round(currentWeightKg * 1000) / 1000, addons, itemNote }, currentWeightQty);
+  closeWeightModal();
+}
+
+function closeWeightModal() {
+  const modal = document.getElementById("weightPickerModal");
+  if (modal) { modal.classList.remove("active"); modal.setAttribute("aria-hidden", "true"); }
+  document.body.style.overflow = "";
+  currentWeightProductId = null;
+}
+
+window.openWeightModal = openWeightModal;
+window.selectWeightPreset = selectWeightPreset;
+window.onWeightManualInput = onWeightManualInput;
+window.stepWeight = stepWeight;
+window.changeWeightQty = changeWeightQty;
+window.confirmWeightToCart = confirmWeightToCart;
+window.closeWeightModal = closeWeightModal;
+
 function openQuickView(productId, autoFocusSizes = false) {
-  const item = menuData.find(p => p.id === productId);
+  const item = findMenuItem(productId);
   if (!item || !DOM.modalContentBody) return;
+
+  if (isWeightItem(item)) {
+    openWeightModal(item.id);
+    return;
+  }
 
   currentQuickViewSizeIdx = 0;
   const isAvailable = item.isAvailable !== false;
-  const hasSizes = !!(item.hasSizes && item.sizes && item.sizes.length > 0);
-  const initialPrice = hasSizes ? Number(item.sizes[0].price) : Number(item.price);
+  const sizes = getItemSizes(item);
+  const hasSizes = itemHasSizes(item);
+  const initialPrice = hasSizes ? Number(sizes[0].price) : Number(item.price);
+  const safeId = String(item.id).replace(/'/g, "\\'");
 
   let tagsHtml = "";
   if (!isAvailable) {
     tagsHtml += `<span class="badge-tag sold-out"><i class="fa-solid fa-ban"></i> غير متوفر حالياً</span>`;
   }
   if (hasSizes) {
-    tagsHtml += `<span class="badge-has-sizes"><i class="fa-solid fa-layer-group"></i> ${item.sizes.length} أحجام متاحة</span>`;
+    tagsHtml += `<span class="badge-has-sizes"><i class="fa-solid fa-layer-group"></i> ${sizes.length} أحجام متاحة</span>`;
   }
   if (item.tags && item.tags.includes("bestseller")) tagsHtml += `<span class="badge-tag bestseller"><i class="fa-solid fa-star"></i> الأكثر طلباً</span>`;
   if (item.tags && item.tags.includes("spicy")) tagsHtml += `<span class="badge-tag spicy"><i class="fa-solid fa-pepper-hot"></i> حار نار</span>`;
@@ -1295,9 +1694,9 @@ function openQuickView(productId, autoFocusSizes = false) {
       <div class="modal-sizes-box">
         <label class="modal-sizes-label"><i class="fa-solid fa-arrows-split-up-and-left"></i> اختر الحجم المطلوب:</label>
         <div class="modal-sizes-grid" id="modalSizesGrid">
-          ${item.sizes.map((sz, sIdx) => `
-            <button type="button" class="size-option-btn ${sIdx === 0 ? 'active' : ''}" onclick="selectQuickViewSize(${sIdx}, '${item.id}')">
-              <span class="opt-name">${sz.name}</span>
+          ${sizes.map((sz, sIdx) => `
+            <button type="button" class="size-option-btn ${sIdx === 0 ? 'active' : ''}" onclick="selectQuickViewSize(${sIdx}, '${safeId}')">
+              <span class="opt-name">${escapeHtml(sz.name)}</span>
               <span class="opt-price">${Number(sz.price).toFixed(0)} ${CURRENCY}</span>
             </button>
           `).join("")}
@@ -1307,7 +1706,7 @@ function openQuickView(productId, autoFocusSizes = false) {
   }
 
   const actionButton = isAvailable
-    ? `<button class="modal-add-cart-btn" onclick="addCurrentQuickViewToCart('${item.id}')">
+    ? `<button class="modal-add-cart-btn" onclick="addCurrentQuickViewToCart('${safeId}')">
          <i class="fa-solid fa-plus"></i> أضف هذا الصنف للطلب
        </button>`
     : `<button class="modal-add-cart-btn" disabled style="background:#4b5563; cursor:not-allowed;">
@@ -1336,6 +1735,12 @@ function openQuickView(productId, autoFocusSizes = false) {
       <div class="modal-tags">${tagsHtml}</div>
 
       ${sizesSelectorHtml}
+
+      ${getItemAddons(item).length ? `<div class="item-addons-box">${renderAddonsHtml(getItemAddons(item), "qv")}</div>` : ""}
+      <div class="item-note-box" style="margin-top:0.65rem;">
+        <label class="modal-sizes-label" for="quickViewItemNote"><i class="fa-solid fa-pen-to-square"></i> ملاحظة خاصة بالصنف (اختياري):</label>
+        <input type="text" id="quickViewItemNote" class="order-form-input" placeholder="مثال: بدون بصل، تسوية زيادة، صوص جانبي...">
+      </div>
 
       <h5 class="modal-desc-heading">المكونات وتفاصيل الوجبة:</h5>
       <p class="modal-food-desc">${item.description || 'وجبة طازجة وشهية محضرة بأعلى معايير الجودة والتتبيلة الخاصة.'}</p>
@@ -1569,17 +1974,24 @@ function setupEventListeners() {
     });
   }
 
-  // أزرار طرق الدفع
-  const paymentMethodBtns = document.querySelectorAll(".payment-method-btn");
-  if (paymentMethodBtns.length > 0) {
-    paymentMethodBtns.forEach(btn => {
-      btn.addEventListener("click", () => {
-        paymentMethodBtns.forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.paymentMethod = btn.getAttribute("data-payment");
-      });
-    });
-  }
+  // أزرار طرق الدفع — تفويض أحداث موثوق (v3.2) يعمل حتى بعد إعادة بناء القائمة من config.js
+  document.addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest(".payment-method-btn") : null;
+    if (!btn) return;
+    e.preventDefault();
+    const container = btn.closest("#paymentMethodToggle") || document;
+    container.querySelectorAll(".payment-method-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.paymentMethod = btn.getAttribute("data-payment") || btn.textContent.trim();
+    saveCustomerProfile();
+  });
+
+  // حفظ بيانات العميل المتكررة تلقائياً عند الكتابة (v3.2)
+  ["orderCustomerNameInput", "orderCustomerPhoneInput", "orderAddressInput"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("input", saveCustomerProfile);
+  });
+  loadCustomerProfile();
 
   if (DOM.orderAddressInput) {
     DOM.orderAddressInput.addEventListener("input", () => {
@@ -1632,6 +2044,7 @@ function setupEventListeners() {
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (typeof closeDirectSizeModal === "function") closeDirectSizeModal();
+      if (typeof closeWeightModal === "function") closeWeightModal();
       closeQuickView();
       toggleCartDrawer(false);
       togglePhoneModal(false);
@@ -1639,9 +2052,46 @@ function setupEventListeners() {
   });
 }
 
+// دالة دعم عرض الصور المحلية المحفوظة بمسار pic/<folder>/<file> من القرص أو من ذاكرة المتصفح المؤقتة
+const MENU_IMG_FALLBACK_SVG = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100'><rect fill='%231f1f2a' width='100' height='100'/><text fill='%23ff5722' font-size='28' x='50%' y='56%' text-anchor='middle'>🍽️</text></svg>";
+
+function lookupLocalPicCache(rawPath) {
+  if (!rawPath) return "";
+  try {
+    const cacheRaw = localStorage.getItem("bederpos_local_pic_cache");
+    if (cacheRaw) {
+      const cache = JSON.parse(cacheRaw);
+      if (cache && cache[rawPath]) return cache[rawPath];
+    }
+  } catch (e) {}
+  try {
+    const histRaw = localStorage.getItem("bederpos_image_history");
+    if (histRaw) {
+      const hist = JSON.parse(histRaw);
+      if (Array.isArray(hist)) {
+        const hit = hist.find(h => h && (h.url === rawPath || h.path === rawPath) && h.previewDataUrl);
+        if (hit) return hit.previewDataUrl;
+      }
+    }
+  } catch (e) {}
+  return "";
+}
+
+function handleMenuImgError(imgEl, rawPath) {
+  if (!imgEl) return;
+  imgEl.onerror = null;
+  const cached = lookupLocalPicCache(rawPath || imgEl.getAttribute("src") || "");
+  if (cached) {
+    imgEl.src = cached;
+    return;
+  }
+  imgEl.src = MENU_IMG_FALLBACK_SVG;
+}
+
 // ==========================================================================
 // 11. تصدير الدوال التفاعلية عالمياً (Global Exports)
 // ==========================================================================
+window.handleMenuImgError = handleMenuImgError;
 window.selectCategory = selectCategory;
 window.selectFilter = selectFilter;
 window.toggleCartDrawer = toggleCartDrawer;
@@ -1846,3 +2296,91 @@ if (document.readyState === "loading") {
 
 // فحص حالة المطعم تلقائياً كل دقيقة
 setInterval(updateRestaurantStatus, 60000);
+
+// ==========================================================================
+// 13. حفظ بيانات العميل المتكررة + متابعة حالة الطلبات (v3.2)
+// ==========================================================================
+function saveCustomerProfile() {
+  try {
+    const profile = {
+      name: (document.getElementById("orderCustomerNameInput")?.value || "").trim(),
+      phone: (document.getElementById("orderCustomerPhoneInput")?.value || "").trim(),
+      address: (document.getElementById("orderAddressInput")?.value || "").trim(),
+      paymentMethod: state.paymentMethod || "",
+      orderType: state.orderType || "delivery"
+    };
+    localStorage.setItem("bederpos_customer_profile", JSON.stringify(profile));
+  } catch (e) {}
+}
+
+function loadCustomerProfile() {
+  try {
+    const raw = localStorage.getItem("bederpos_customer_profile");
+    if (!raw) return;
+    const p = JSON.parse(raw);
+    if (p.name && document.getElementById("orderCustomerNameInput")) document.getElementById("orderCustomerNameInput").value = p.name;
+    if (p.phone && document.getElementById("orderCustomerPhoneInput")) document.getElementById("orderCustomerPhoneInput").value = p.phone;
+    if (p.address && document.getElementById("orderAddressInput")) document.getElementById("orderAddressInput").value = p.address;
+    if (p.paymentMethod) {
+      state.paymentMethod = p.paymentMethod;
+      document.querySelectorAll(".payment-method-btn").forEach(b => {
+        b.classList.toggle("active", b.getAttribute("data-payment") === p.paymentMethod);
+      });
+    }
+  } catch (e) {}
+}
+
+function saveOrderToLocalHistory(orderObj) {
+  try {
+    const list = JSON.parse(localStorage.getItem("bederpos_orders_list") || "[]");
+    list.unshift(orderObj);
+    localStorage.setItem("bederpos_orders_list", JSON.stringify(list.slice(0, 100)));
+  } catch (e) {}
+}
+
+function openMyOrdersModal() {
+  const modal = document.getElementById("myOrdersModal");
+  const body = document.getElementById("myOrdersListBody");
+  if (!modal || !body) return;
+  let orders = [];
+  try { orders = JSON.parse(localStorage.getItem("bederpos_orders_list") || "[]"); } catch (e) {}
+
+  if (!orders.length) {
+    body.innerHTML = `<div style="text-align:center; padding:2rem; color:var(--text-muted);"><i class="fa-solid fa-receipt" style="font-size:2rem; margin-bottom:0.5rem;"></i><p>لا توجد طلبات مسجلة بعد على هذا الجهاز.</p></div>`;
+  } else {
+    body.innerHTML = orders.map(o => {
+      const stMap = {
+        pending: { cls: "pending", txt: "قيد الانتظار ⏳" },
+        confirmed: { cls: "confirmed", txt: "مؤكد الاستلام ✅" },
+        rejected: { cls: "rejected", txt: "مرفوض ❌" }
+      };
+      const st = stMap[o.status] || stMap.pending;
+      return `
+        <div class="order-track-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.4rem;">
+            <strong style="color:var(--text-heading);">${escapeHtml(o.id)}</strong>
+            <span class="order-status-pill ${st.cls}">${st.txt}</span>
+          </div>
+          <div style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:0.35rem;">
+            ${escapeHtml(o.createdAtDisplay || "")} • ${escapeHtml(o.paymentMethod || "")} • <strong>${Number(o.total || 0).toFixed(2)} ${CURRENCY}</strong>
+          </div>
+          <div style="font-size:0.8rem; color:var(--text-primary);">
+            ${(o.items || []).map(i => `${escapeHtml(i.name)}${i.sizeName ? ` (${escapeHtml(i.sizeName)})` : ""} ×${i.quantity}`).join("، ")}
+          </div>
+          ${o.invoiceNote ? `<div style="font-size:0.76rem; color:var(--text-muted); margin-top:4px;">📝 ${escapeHtml(o.invoiceNote)}</div>` : ""}
+          ${o.status === "rejected" && o.rejectionReason ? `<div style="font-size:0.8rem; color:#f87171; margin-top:6px; padding:6px 8px; border-radius:8px; background:rgba(239,68,68,0.1);">سبب الرفض: ${escapeHtml(o.rejectionReason)}</div>` : ""}
+        </div>`;
+    }).join("");
+  }
+  modal.classList.add("active");
+  modal.setAttribute("aria-hidden", "false");
+  document.body.style.overflow = "hidden";
+}
+
+function closeMyOrdersModal() {
+  const modal = document.getElementById("myOrdersModal");
+  if (modal) { modal.classList.remove("active"); modal.setAttribute("aria-hidden", "true"); }
+  document.body.style.overflow = "";
+}
+window.openMyOrdersModal = openMyOrdersModal;
+window.closeMyOrdersModal = closeMyOrdersModal;

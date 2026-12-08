@@ -2674,6 +2674,9 @@ img {
 
 .direct-size-modal-backdrop.active {
   display: flex !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  z-index: 9999 !important;
 }
 
 .direct-size-dialog {
@@ -3331,3 +3334,109 @@ body.light-theme-mode .footer-divider {
 
 
 
+
+/* ==========================================================================
+   v3.1 — نافذة اختيار الوزن (Weight Picker) + شارة البيع بالوزن
+   ========================================================================== */
+.badge-by-weight { background: var(--primary-soft) !important; color: var(--primary) !important; }
+.weight-presets-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 0.5rem; }
+.weight-preset-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 0.65rem 0.5rem; border-radius: 12px; cursor: pointer;
+  background: var(--bg-card); color: var(--text-primary);
+  border: 1.5px solid var(--border-subtle); font-family: inherit;
+  transition: all 0.18s ease; touch-action: manipulation;
+}
+.weight-preset-btn .wp-name { font-weight: 800; font-size: 0.92rem; color: var(--text-heading); }
+.weight-preset-btn .wp-price { font-size: 0.78rem; color: var(--text-secondary); }
+.weight-preset-btn:hover { border-color: var(--primary); }
+.weight-preset-btn.active { border-color: var(--primary); background: var(--primary-soft); box-shadow: 0 0 0 3px var(--primary-glow); }
+.weight-manual-row { display: flex; align-items: center; gap: 0.45rem; }
+.weight-manual-input, .weight-manual-unit {
+  height: 42px; border-radius: 10px; border: 1.5px solid var(--border-subtle);
+  background: var(--bg-input); color: var(--text-primary); font-family: inherit; font-size: 1rem; padding: 0 0.6rem;
+}
+.weight-manual-input { flex: 1; min-width: 0; text-align: center; font-weight: 800; }
+.weight-manual-input:focus, .weight-manual-unit:focus { outline: none; border-color: var(--primary); }
+.weight-total-box {
+  display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
+  margin-top: 0.9rem; padding: 0.75rem 0.9rem; border-radius: 12px;
+  background: var(--primary-soft); color: var(--text-primary); border: 1px dashed var(--primary);
+}
+.weight-total-box strong { color: var(--primary); font-size: 1.15rem; }
+.weight-confirm-btn { width: 100%; margin-top: 0.8rem; }
+.weight-confirm-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.product-card-rect, .card-rect-add-btn, .direct-size-choice-btn { touch-action: manipulation; }
+
+/* ==========================================================================
+   v3.2 — أزرار الدفع المتوازنة + الخصومات + الإضافات + متابعة الطلبات
+   ========================================================================== */
+.payment-method-toggle {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)) !important;
+  gap: 0.45rem !important;
+}
+.payment-method-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0.35rem !important;
+  white-space: nowrap !important;
+  padding: 0.6rem 0.5rem !important;
+  font-size: 0.82rem !important;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.payment-method-btn.active {
+  border-color: var(--primary) !important;
+  background: var(--primary-soft) !important;
+  color: var(--primary) !important;
+  box-shadow: 0 0 0 2px var(--primary-glow);
+}
+.price-old-strike {
+  text-decoration: line-through;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin-inline-start: 4px;
+}
+.badge-discount-tag {
+  background: rgba(239, 68, 68, 0.16) !important;
+  color: #f87171 !important;
+  border: 1px solid rgba(239, 68, 68, 0.35) !important;
+}
+.item-addons-box {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.addon-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.addon-check-row input { accent-color: var(--primary); width: 16px; height: 16px; }
+.addon-check-price { color: var(--primary); font-weight: 800; font-size: 0.82rem; white-space: nowrap; }
+.cart-item-note, .cart-item-addons { font-size: 0.74rem; color: var(--text-secondary); margin-top: 2px; }
+.order-track-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 0.85rem;
+  margin-bottom: 0.75rem;
+}
+.order-status-pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 800;
+}
+.order-status-pill.pending { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+.order-status-pill.confirmed { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+.order-status-pill.rejected { background: rgba(239, 68, 68, 0.16); color: #f87171; }

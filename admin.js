@@ -238,6 +238,148 @@ const BUILTIN_THEMES = [
 ];
 
 // ==========================================================================
+// 0. نظام حماية وقفل لوحة التحكم بكلمة مرور (v3.1)
+// ==========================================================================
+const ADMIN_PASS_HASH_KEY = "bederpos_admin_pass_hash";
+const ADMIN_SESSION_UNLOCK_KEY = "bederpos_admin_unlocked";
+let adminHasInitialized = false;
+
+async function hashAdminPassword(password) {
+  const text = "bederpos_v31::" + String(password || "");
+  try {
+    if (window.crypto && window.crypto.subtle) {
+      const buf = new TextEncoder().encode(text);
+      const digest = await window.crypto.subtle.digest("SHA-256", buf);
+      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+  } catch (e) {}
+  // Fallback deterministic hash for non-secure contexts
+  let h1 = 0x811c9dc5, h2 = 0x1000193;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+  }
+  return ("fb_" + h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0"));
+}
+
+function isAdminSessionUnlocked() {
+  try {
+    const storedHash = localStorage.getItem(ADMIN_PASS_HASH_KEY);
+    const sessionToken = sessionStorage.getItem(ADMIN_SESSION_UNLOCK_KEY);
+    return Boolean(storedHash && sessionToken && sessionToken === storedHash.slice(0, 16));
+  } catch (e) {
+    return false;
+  }
+}
+
+function showAdminLockScreen() {
+  document.body.classList.add("admin-locked");
+  const overlay = document.getElementById("adminLockOverlay");
+  if (!overlay) return;
+  overlay.style.display = "flex";
+  const hasPass = Boolean(localStorage.getItem(ADMIN_PASS_HASH_KEY));
+  const title = document.getElementById("adminLockTitle");
+  const sub = document.getElementById("adminLockSubtitle");
+  const confirmGroup = document.getElementById("adminLockConfirmGroup");
+  const confirmInput = document.getElementById("adminLockConfirm");
+  const submitBtn = document.getElementById("adminLockSubmitBtn");
+  const errEl = document.getElementById("adminLockError");
+  if (errEl) { errEl.style.display = "none"; errEl.textContent = ""; }
+  const pwInput = document.getElementById("adminLockPassword");
+  if (pwInput) pwInput.value = "";
+  if (confirmInput) confirmInput.value = "";
+
+  if (!hasPass) {
+    if (title) title.textContent = "تعيين كلمة مرور المدير (لأول مرة)";
+    if (sub) sub.textContent = "قم بتعيين كلمة مرور لحماية لوحة التحكم من وصول العملاء أو غير المصرح لهم.";
+    if (confirmGroup) confirmGroup.style.display = "block";
+    if (confirmInput) confirmInput.required = true;
+    if (submitBtn) submitBtn.innerHTML = `<i class="fa-solid fa-shield-halved"></i> <span>حفظ كلمة المرور والدخول</span>`;
+  } else {
+    if (title) title.textContent = "لوحة تحكم المدير (مقفلة)";
+    if (sub) sub.textContent = "أدخل كلمة مرور الإدارة للمتابعة. هذه الصفحة مخصصة لصاحب المطعم فقط.";
+    if (confirmGroup) confirmGroup.style.display = "none";
+    if (confirmInput) confirmInput.required = false;
+    if (submitBtn) submitBtn.innerHTML = `<i class="fa-solid fa-unlock-keyhole"></i> <span>فتح لوحة التحكم</span>`;
+  }
+  setTimeout(() => { if (pwInput) pwInput.focus(); }, 60);
+}
+
+function unlockAdminUI() {
+  document.body.classList.remove("admin-locked");
+  const overlay = document.getElementById("adminLockOverlay");
+  if (overlay) overlay.style.display = "none";
+  if (!adminHasInitialized) {
+    adminHasInitialized = true;
+    initAdmin();
+  }
+}
+
+window.submitAdminLockForm = async function(event) {
+  if (event) event.preventDefault();
+  const pw = (document.getElementById("adminLockPassword")?.value || "");
+  const confirmPw = (document.getElementById("adminLockConfirm")?.value || "");
+  const errEl = document.getElementById("adminLockError");
+  const showErr = (msg) => {
+    if (errEl) { errEl.textContent = msg; errEl.style.display = "block"; }
+  };
+
+  if (pw.length < 4) {
+    showErr("كلمة المرور يجب أن تكون 4 أحرف على الأقل.");
+    return;
+  }
+
+  const storedHash = localStorage.getItem(ADMIN_PASS_HASH_KEY);
+  if (!storedHash) {
+    if (pw !== confirmPw) {
+      showErr("كلمتا المرور غير متطابقتين.");
+      return;
+    }
+    const newHash = await hashAdminPassword(pw);
+    localStorage.setItem(ADMIN_PASS_HASH_KEY, newHash);
+    sessionStorage.setItem(ADMIN_SESSION_UNLOCK_KEY, newHash.slice(0, 16));
+    unlockAdminUI();
+    showToast("تم تعيين كلمة مرور الإدارة وحماية اللوحة بنجاح! 🔒", "success");
+    return;
+  }
+
+  const inputHash = await hashAdminPassword(pw);
+  if (inputHash !== storedHash) {
+    showErr("كلمة المرور غير صحيحة. حاول مرة أخرى.");
+    return;
+  }
+  sessionStorage.setItem(ADMIN_SESSION_UNLOCK_KEY, storedHash.slice(0, 16));
+  unlockAdminUI();
+};
+
+window.lockAdminPanel = function() {
+  try { sessionStorage.removeItem(ADMIN_SESSION_UNLOCK_KEY); } catch (e) {}
+  showAdminLockScreen();
+};
+
+window.changeAdminPassword = async function() {
+  const newPw = prompt("أدخل كلمة المرور الجديدة للإدارة (4 أحرف على الأقل):");
+  if (newPw === null) return;
+  if (newPw.length < 4) {
+    showToast("كلمة المرور قصيرة جداً (4 أحرف على الأقل)", "error");
+    return;
+  }
+  const newHash = await hashAdminPassword(newPw);
+  localStorage.setItem(ADMIN_PASS_HASH_KEY, newHash);
+  sessionStorage.setItem(ADMIN_SESSION_UNLOCK_KEY, newHash.slice(0, 16));
+  showToast("تم تغيير كلمة مرور لوحة التحكم بنجاح 🔒", "success");
+};
+
+function bootAdminWithLockGate() {
+  if (isAdminSessionUnlocked()) {
+    unlockAdminUI();
+  } else {
+    showAdminLockScreen();
+  }
+}
+
+// ==========================================================================
 // 1. تهيئة وتحميل البيانات (Config Loader & Initialization)
 // ==========================================================================
 function initAdmin() {
@@ -392,6 +534,7 @@ function renderGeneralTab() {
   setInputValue("genNameAr", r.name || "");
   setInputValue("genNameEn", r.nameEn || "");
   setInputValue("genTagline", r.tagline || "");
+  setInputValue("genImageFolder", typeof getActiveImageFolder === "function" ? getActiveImageFolder() : (r.imageFolder || ""));
   setInputValue("genDescription", r.description || "");
   setInputValue("genCurrency", r.currency || "ج.م");
   setInputValue("genCurrencyFull", r.currencyFull || "جنيه مصري");
@@ -431,7 +574,8 @@ function updateLogoPreview() {
   if (!preview) return;
 
   if (type === "image" && url) {
-    preview.innerHTML = `<img src="${url}" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;" onerror="this.outerHTML='<span style=\\'font-size:1.8rem\\'>👑</span>';">`;
+    const resolvedSrc = typeof resolveAdminImagePreviewSrc === "function" ? resolveAdminImagePreviewSrc(url) : url;
+    preview.innerHTML = `<img src="${resolvedSrc}" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;" onerror="this.outerHTML='<span style=\\'font-size:1.8rem\\'>👑</span>';">`;
   } else {
     preview.innerHTML = `<span style="font-size:1.8rem">👑</span>`;
   }
@@ -511,6 +655,14 @@ function saveGeneralSettingsFromInputs() {
   r.nameEn = newNameEn;
   r.tagline = getInputValue("genTagline").trim();
   r.description = getInputValue("genDescription").trim();
+  const rawImgFolder = getInputValue("genImageFolder").trim();
+  if (rawImgFolder && typeof slugifyImageFolder === "function") {
+    r.imageFolder = slugifyImageFolder(rawImgFolder);
+    if (typeof ensureImageFolderRegistered === "function") ensureImageFolderRegistered(r.imageFolder);
+  } else if (!r.imageFolder && typeof suggestImageFolderName === "function") {
+    r.imageFolder = suggestImageFolderName();
+    if (typeof ensureImageFolderRegistered === "function") ensureImageFolderRegistered(r.imageFolder);
+  }
   r.currency = getInputValue("genCurrency").trim() || "ج.م";
   r.currencyFull = getInputValue("genCurrencyFull").trim() || "جنيه مصري";
 
@@ -933,8 +1085,9 @@ function renderItemsTab() {
   items.forEach(item => {
     const isAvail = item.isAvailable !== false;
     const catName = categoryMap[item.category] || item.category;
-    const hasSizes = !!(item.hasSizes && item.sizes && item.sizes.length > 0);
-    const minPrice = hasSizes ? Math.min(...item.sizes.map(s => Number(s.price) || 0)) : Number(item.price);
+    const isWeight = item.pricingType === "weight" && Number(item.pricePerKg || item.price) > 0;
+    const hasSizes = !isWeight && !!(item.hasSizes && item.sizes && item.sizes.length > 0);
+    const minPrice = isWeight ? Number(item.pricePerKg || item.price) : (hasSizes ? Math.min(...item.sizes.map(s => Number(s.price) || 0)) : Number(item.price));
 
     const tagsHtml = (item.tags || []).map(tag => {
       let label = tag;
@@ -945,27 +1098,43 @@ function renderItemsTab() {
       return `<span class="badge-tag" style="background:rgba(255,138,0,0.12); color:#ff9800; border:1px solid rgba(255,152,0,0.25); font-size:0.68rem;">${label}</span>`;
     }).join("");
 
+    const resolvedImgSrc = typeof resolveAdminImagePreviewSrc === "function"
+      ? resolveAdminImagePreviewSrc(item.image)
+      : (item.image || 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80');
+    const isManualPrep = isItemPrepTimeManual(item);
+    const prepLabel = (item.prepTime || "").trim();
+    const prepBadgeHtml = prepLabel
+      ? `<span class="prep-time-badge ${isManualPrep ? 'is-manual' : 'is-auto'}" title="${isManualPrep ? 'وقت مُدخل يدوياً — محمي ومستثنى من التحديث الجماعي' : 'وقت تلقائي قابل للتحديث بالـ AI'}">
+           <i class="fa-regular fa-clock"></i> ${escapeHtml(prepLabel)} • ${isManualPrep ? 'يدوي ✍️' : 'تلقائي ✨'}
+         </span>`
+      : `<span class="prep-time-badge is-auto"><i class="fa-regular fa-clock"></i> بدون وقت (سيُحسب تلقائياً)</span>`;
+
     html += `
       <div class="item-admin-card ${!isAvail ? 'is-sold-out' : ''}" id="card-item-${item.id}">
         <div class="item-card-top">
-          <img src="${item.image || 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80'}" class="item-card-img" alt="${escapeHtml(item.name)}" onerror="this.src='https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80';">
+          <img src="${resolvedImgSrc || 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80'}" class="item-card-img" alt="${escapeHtml(item.name)}" onerror="this.src='https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80';">
           <div class="item-card-info">
             <h4 title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</h4>
             <div class="en-name">${escapeHtml(item.nameEn || '')}</div>
             <div style="display:flex; align-items:center; justify-content:space-between; margin-top:0.25rem;">
               <span class="item-card-price">
-                ${hasSizes ? `<small style="font-size:0.7rem; color:var(--text-muted); font-weight:normal;">يبدأ من: </small>` : ''}
-                ${minPrice} ${currency}
+                ${isWeight ? `<small style="font-size:0.7rem; color:var(--text-muted); font-weight:normal;">سعر الكيلو: </small>` : (hasSizes ? `<small style="font-size:0.7rem; color:var(--text-muted); font-weight:normal;">يبدأ من: </small>` : '')}
+                ${minPrice} ${currency}${isWeight ? ' / كجم' : ''}
               </span>
               <span class="badge-tag category" style="font-size:0.7rem;">${escapeHtml(catName)}</span>
             </div>
-            ${hasSizes ? `
-              <div style="margin-top:0.3rem;">
+            <div style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap; margin-top:0.25rem;">
+              ${isWeight ? `
+                <span class="badge-tag" style="background:rgba(56,189,248,0.16); color:#38bdf8; border:1px solid rgba(56,189,248,0.35); font-size:0.68rem;">
+                  <i class="fa-solid fa-scale-balanced"></i> بيع بالوزن (كيلو/جرام)
+                </span>
+              ` : (hasSizes ? `
                 <span class="badge-tag" style="background:rgba(14,165,233,0.15); color:#38bdf8; border:1px solid rgba(14,165,233,0.3); font-size:0.68rem;">
                   <i class="fa-solid fa-layer-group"></i> ${item.sizes.length} أحجام متاحة
                 </span>
-              </div>
-            ` : ''}
+              ` : '')}
+              ${prepBadgeHtml}
+            </div>
             ${tagsHtml ? `<div class="item-card-tags">${tagsHtml}</div>` : ''}
           </div>
         </div>
@@ -994,6 +1163,341 @@ function renderItemsTab() {
 
   container.innerHTML = html;
 }
+
+// فحص صارم لتحديد ما إذا كان وقت تجهيز الصنف مُدخلاً يدوياً (محمي من التحديث الجماعي)
+function isItemPrepTimeManual(item) {
+  if (!item) return false;
+  if (item.isManualPrepTime === true) return true;
+  if (item.isManualPrepTime === false) return false;
+  // للأصناف القديمة بدون علامة isManualPrepTime: القيم الفارغة أو الافتراضية القياسية تعتبر تلقائية، وما عداها يُحمى كيدوي
+  const p = String(item.prepTime || "").trim();
+  if (!p) return false;
+  const legacyDefaults = new Set(["10-15 دقيقة", "15 دقيقة", "10-15 دقيقه", "15 دقيقه"]);
+  return !legacyDefaults.has(p);
+}
+
+// تحديث جماعي لأوقات التجهيز بالـ AI مع استثناء صارم للأصناف المُدخل وقتها يدوياً
+window.bulkUpdateAutoPrepTimes = function() {
+  const items = appConfig && Array.isArray(appConfig.menuItems) ? appConfig.menuItems : [];
+  if (items.length === 0) {
+    showToast("لا توجد أصناف في المنيو حالياً لتحديث أوقات التجهيز", "info");
+    return;
+  }
+
+  const catMap = {};
+  (appConfig.categories || []).forEach(c => {
+    if (c && c.id) catMap[c.id] = c.name || "";
+  });
+
+  let updatedCount = 0;
+  let excludedManualCount = 0;
+  const manualNamesSample = [];
+
+  items.forEach(item => {
+    if (!item) return;
+    if (isItemPrepTimeManual(item)) {
+      // شرط الاستثناء الصارم: عدم المساس بالوقت اليدوي نهائياً
+      item.isManualPrepTime = true;
+      excludedManualCount++;
+      if (manualNamesSample.length < 5 && item.name) manualNamesSample.push(item.name);
+      return;
+    }
+
+    const est = estimatePrepTimeWithAI({
+      nameAr: item.name || "",
+      nameEn: item.nameEn || "",
+      categoryName: catMap[item.category] || "",
+      description: item.description || "",
+      hasSizes: Boolean(item.hasSizes && Array.isArray(item.sizes) && item.sizes.length > 0),
+      sizes: item.sizes || []
+    });
+
+    item.prepTime = est.prepTime;
+    item.isManualPrepTime = false;
+    updatedCount++;
+  });
+
+  saveAllChangesLive(true);
+  createAutoBackup(`تحديث جماعي لأوقات التجهيز (${updatedCount} تلقائي / ${excludedManualCount} يدوي مستثنى)`, true);
+  renderItemsTab();
+
+  // عرض بطاقة ملخص تفصيلية في تبويب الأصناف
+  const banner = document.getElementById("bulkPrepTimeSummaryBanner");
+  if (banner) {
+    const manualHint = manualNamesSample.length > 0
+      ? `<div style="font-size:0.78rem; color:#fde68a; margin-top:0.35rem;">✍️ أمثلة على الأصناف اليدوية المحمية والمستثناة: ${manualNamesSample.map(n => `<strong>${escapeHtml(n)}</strong>`).join(" • ")}${excludedManualCount > manualNamesSample.length ? " ..." : ""}</div>`
+      : "";
+    banner.innerHTML = `
+      <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; flex-wrap:wrap;">
+        <div>
+          <div style="font-size:0.95rem; font-weight:800; color:#e9d5ff; display:flex; align-items:center; gap:0.5rem;">
+            <i class="fa-solid fa-stopwatch" style="color:#a78bfa;"></i>
+            <span>تم التحديث الجماعي لأوقات التجهيز التلقائية بنجاح!</span>
+          </div>
+          <div style="font-size:0.84rem; color:#f8fafc; margin-top:0.35rem; display:flex; flex-wrap:wrap; gap:0.85rem;">
+            <span>✨ أصناف تم تحديث وقتها تلقائياً بالـ AI: <strong style="color:#34d399;">${updatedCount} صنف</strong></span>
+            <span>🛡️ أصناف يدوية تم استثناؤها وحمايتها: <strong style="color:#fcd34d;">${excludedManualCount} صنف</strong></span>
+            <span>📦 الإجمالي المفحوص: <strong>${items.length} صنف</strong></span>
+          </div>
+          ${manualHint}
+        </div>
+        <button type="button" class="btn-icon" onclick="document.getElementById('bulkPrepTimeSummaryBanner').style.display='none'" title="إغلاق الملخص" style="width:28px; height:28px;">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+    `;
+    banner.style.display = "block";
+  }
+
+  showToast(`⏱️ تم تحديث وقت التجهيز لـ ${updatedCount} صنف تلقائياً • وتم استثناء ${excludedManualCount} صنف يدوي بدون تغيير!`, "success", 6500);
+  return { updatedCount, excludedManualCount, total: items.length };
+};
+
+window.isItemPrepTimeManual = isItemPrepTimeManual;
+
+// ==========================================================================
+// v3.1 — توليد الاسم الإنجليزي تلقائياً بالـ AI (قاموس أطعمة + نقحرة ذكية)
+// ==========================================================================
+const AI_DISH_TRANSLATION_DICT = [
+  // عبارات مركبة أولاً (الأطول يُطابق قبل الأقصر)
+  ["شيش طاووق", "Shish Tawook"], ["شيش طاوق", "Shish Tawook"], ["كفتة داود باشا", "Dawood Basha Kofta"],
+  ["فراخ مشوية", "Grilled Chicken"], ["فراخ بانيه", "Chicken Pane"], ["فراخ مقلية", "Fried Chicken"],
+  ["ورق عنب", "Stuffed Vine Leaves"], ["بابا غنوج", "Baba Ghanoush"], ["أم علي", "Om Ali"], ["ام علي", "Om Ali"],
+  ["رز بلبن", "Rice Pudding"], ["أرز بلبن", "Rice Pudding"], ["عيش بلدي", "Baladi Bread"], ["مية معدنية", "Mineral Water"],
+  ["مياه معدنية", "Mineral Water"], ["بطاطس محمرة", "French Fries"], ["بطاطس مقلية", "French Fries"], ["كول سلو", "Coleslaw"],
+  ["سلطة خضراء", "Green Salad"], ["سلطة خضرا", "Green Salad"], ["طحينة", "Tahini"], ["مكس جريل", "Mixed Grill"],
+  ["مشويات مشكلة", "Mixed Grill"], ["مشكل مشويات", "Mixed Grill"], ["فول وطعمية", "Foul & Falafel"], ["حواوشي", "Hawawshi"],
+  ["كباب حلة", "Kebab Halla"], ["فتة", "Fatta"], ["ملوخية", "Molokhia"], ["محشي", "Mahshi"], ["كشري", "Koshari"],
+  ["شاورما", "Shawarma"], ["شاورمة", "Shawarma"], ["كباب", "Kebab"], ["كفتة", "Kofta"], ["كفته", "Kofta"], ["طرب", "Tarb"],
+  ["ريش", "Lamb Chops"], ["موزة", "Lamb Shank"], ["كوارع", "Trotters"], ["ممبار", "Mombar"], ["سجق", "Sausage"],
+  ["كبدة", "Liver"], ["كبده", "Liver"], ["مخ", "Brain"], ["فراخ", "Chicken"], ["فرخة", "Chicken"], ["دجاج", "Chicken"],
+  ["لحمة", "Beef"], ["لحم", "Meat"], ["ضاني", "Lamb"], ["بتلو", "Veal"], ["سمك", "Fish"], ["جمبري", "Shrimp"],
+  ["كاليماري", "Calamari"], ["سبيط", "Squid"], ["بوري", "Mullet"], ["بلطي", "Tilapia"], ["تونة", "Tuna"],
+  ["بيتزا", "Pizza"], ["برجر", "Burger"], ["بيرجر", "Burger"], ["ساندوتش", "Sandwich"], ["ساندويتش", "Sandwich"], ["سندوتش", "Sandwich"],
+  ["وجبة", "Meal"], ["وجبه", "Meal"], ["طبق", "Plate"], ["صينية", "Tray"], ["كومبو", "Combo"], ["عائلي", "Family"],
+  ["زنجر", "Zinger"], ["كريسبي", "Crispy"], ["استربس", "Strips"], ["ستربس", "Strips"], ["ناجتس", "Nuggets"], ["أجنحة", "Wings"], ["اجنحة", "Wings"], ["وينجز", "Wings"],
+  ["بطاطس", "Potatoes"], ["أرز", "Rice"], ["ارز", "Rice"], ["رز", "Rice"], ["مكرونة", "Pasta"], ["مكرونه", "Pasta"], ["باستا", "Pasta"],
+  ["بشاميل", "Bechamel"], ["سلطة", "Salad"], ["سلطه", "Salad"], ["شوربة", "Soup"], ["شوربه", "Soup"], ["عدس", "Lentil"],
+  ["فول", "Foul"], ["طعمية", "Falafel"], ["فلافل", "Falafel"], ["بيض", "Eggs"], ["جبنة", "Cheese"], ["جبن", "Cheese"], ["موتزاريلا", "Mozzarella"],
+  ["رومي", "Roumi"], ["شيدر", "Cheddar"], ["زيتون", "Olives"], ["مشروم", "Mushroom"], ["فلفل", "Pepper"], ["بصل", "Onion"], ["ثوم", "Garlic"],
+  ["خضار", "Vegetables"], ["مخلل", "Pickles"], ["عيش", "Bread"], ["خبز", "Bread"], ["فطير", "Feteer"], ["فطيرة", "Pie"], ["كريب", "Crepe"],
+  ["حلو", "Sweet"], ["حلويات", "Desserts"], ["كنافة", "Kunafa"], ["بسبوسة", "Basbousa"], ["جلاش", "Goulash"], ["قطايف", "Qatayef"],
+  ["آيس كريم", "Ice Cream"], ["ايس كريم", "Ice Cream"], ["كيك", "Cake"], ["تشيز كيك", "Cheesecake"], ["شوكولاتة", "Chocolate"], ["شيكولاتة", "Chocolate"], ["نوتيلا", "Nutella"],
+  ["عصير", "Juice"], ["مانجو", "Mango"], ["برتقال", "Orange"], ["فراولة", "Strawberry"], ["ليمون", "Lemon"], ["نعناع", "Mint"], ["جوافة", "Guava"], ["موز", "Banana"],
+  ["قصب", "Sugarcane"], ["كركديه", "Hibiscus"], ["تمر هندي", "Tamarind"], ["سوبيا", "Sobia"], ["ميلك شيك", "Milkshake"], ["سموزي", "Smoothie"],
+  ["شاي", "Tea"], ["قهوة", "Coffee"], ["نسكافيه", "Nescafe"], ["كابتشينو", "Cappuccino"], ["لاتيه", "Latte"], ["اسبريسو", "Espresso"],
+  ["بيبسي", "Pepsi"], ["كوكاكولا", "Coca-Cola"], ["كولا", "Cola"], ["سفن أب", "7Up"], ["سفن اب", "7Up"], ["مياه", "Water"], ["مية", "Water"], ["صودا", "Soda"],
+  ["مشوي", "Grilled"], ["مشوية", "Grilled"], ["مشويه", "Grilled"], ["مقلي", "Fried"], ["مقلية", "Fried"], ["بانيه", "Pane"], ["محمر", "Roasted"], ["محمرة", "Roasted"],
+  ["حار", "Spicy"], ["سبايسي", "Spicy"], ["بالجبنة", "with Cheese"], ["بالجبن", "with Cheese"], ["باللحمة", "with Meat"], ["بالفراخ", "with Chicken"],
+  ["بالبيض", "with Eggs"], ["بالسجق", "with Sausage"], ["بالخضار", "with Vegetables"], ["سادة", "Plain"], ["سادا", "Plain"], ["مشكل", "Mixed"], ["مكس", "Mix"],
+  ["سوبر", "Super"], ["كينج", "King"], ["ميجا", "Mega"], ["دبل", "Double"], ["تربل", "Triple"], ["كلاسيك", "Classic"], ["سبيشال", "Special"], ["سبيشيال", "Special"], ["خاص", "Special"],
+  ["صغير", "Small"], ["وسط", "Medium"], ["كبير", "Large"], ["ربع", "Quarter"], ["نص", "Half"], ["نصف", "Half"], ["كيلو", "Kilo"], ["قطعة", "Piece"], ["قطع", "Pieces"],
+  ["إضافات", "Extras"], ["اضافات", "Extras"], ["صوص", "Sauce"], ["كاتشب", "Ketchup"], ["مايونيز", "Mayonnaise"], ["رانش", "Ranch"], ["باربكيو", "BBQ"],
+  ["و", "&"]
+].sort((a, b) => b[0].length - a[0].length);
+
+function transliterateArabicWord(word) {
+  const map = {
+    "ا": "a", "أ": "a", "إ": "e", "آ": "a", "ب": "b", "ت": "t", "ث": "th", "ج": "g", "ح": "h", "خ": "kh", "د": "d", "ذ": "z",
+    "ر": "r", "ز": "z", "س": "s", "ش": "sh", "ص": "s", "ض": "d", "ط": "t", "ظ": "z", "ع": "a", "غ": "gh", "ف": "f", "ق": "k",
+    "ك": "k", "ل": "l", "م": "m", "ن": "n", "ه": "h", "ة": "a", "و": "o", "ؤ": "o", "ي": "i", "ى": "a", "ئ": "e", "ء": ""
+  };
+  let out = "";
+  for (const ch of word) out += (map[ch] !== undefined ? map[ch] : (/[a-z0-9]/i.test(ch) ? ch : ""));
+  out = out.replace(/(.)\1{2,}/g, "$1$1");
+  return out ? out.charAt(0).toUpperCase() + out.slice(1) : "";
+}
+
+// يترجم اسم الصنف العربي إلى اسم إنجليزي مناسب للمنيو
+function aiTranslateDishName(nameAr) {
+  let text = String(nameAr || "").replace(/[ـ]/g, "").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  // لو الاسم مكتوب بالإنجليزي بالفعل
+  if (!/[\u0600-\u06FF]/.test(text)) return text.replace(/\b\w/g, c => c.toUpperCase());
+
+  const tokens = [];
+  let rest = " " + text + " ";
+  // استبدال العبارات المعروفة بعلامات
+  AI_DISH_TRANSLATION_DICT.forEach(([ar, en], idx) => {
+    const re = new RegExp(`(^|\\s|ال)${ar.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=\\s|$)`, "g");
+    rest = rest.replace(re, (m, pre) => ` §${idx}§ `);
+  });
+  rest.trim().split(/\s+/).forEach(tok => {
+    const m = tok.match(/^§(\d+)§$/);
+    if (m) tokens.push(AI_DISH_TRANSLATION_DICT[Number(m[1])][1]);
+    else if (/^[\d.,]+$/.test(tok)) tokens.push(tok);
+    else if (/[a-z]/i.test(tok)) tokens.push(tok);
+    else {
+      let w = tok.replace(/^(بال|ال|ب)(?=.{3,})/, "");
+      const t = transliterateArabicWord(w);
+      if (t) tokens.push(t);
+    }
+  });
+  let result = tokens.join(" ").replace(/\s+&\s+&/g, " &").replace(/^&\s*|\s*&$/g, "").replace(/\s+/g, " ").trim();
+  // "Sandwich Kofta" -> "Kofta Sandwich" (الصيغة الإنجليزية الطبيعية)
+  result = result.replace(/^(Sandwich|Meal|Plate|Tray|Pizza|Burger|Soup|Salad|Juice|Pasta|Crepe|Pie)\s+(?!with\b|&)(.+)$/i, "$2 $1");
+  return result.replace(/\b\w/g, c => c.toUpperCase()).replace(/\bWith\b/g, "with");
+}
+window.aiTranslateDishName = aiTranslateDishName;
+
+function isItemNameEnManual(item) {
+  if (!item) return false;
+  if (item.isManualNameEn === true) return true;
+  if (item.isManualNameEn === false) return false;
+  // الأصناف القديمة: أي اسم إنجليزي موجود مسبقاً يُعتبر يدوياً ومحمياً
+  return Boolean(String(item.nameEn || "").trim());
+}
+window.isItemNameEnManual = isItemNameEnManual;
+
+let currentItemNameEnIsManual = false;
+window.markItemNameEnManual = function() {
+  currentItemNameEnIsManual = Boolean(getInputValue("itemModalNameEn").trim());
+};
+window.generateCurrentItemNameEn = function() {
+  const nameAr = getInputValue("itemModalNameAr").trim();
+  if (!nameAr) { showToast("اكتب الاسم العربي أولاً لتوليد الاسم الإنجليزي", "info"); return; }
+  const en = aiTranslateDishName(nameAr);
+  setInputValue("itemModalNameEn", en);
+  currentItemNameEnIsManual = false;
+  showToast(`🌐 تم توليد الاسم الإنجليزي: ${en} (يمكنك تعديله يدوياً)`, "success");
+};
+
+function renderBulkSummaryBanner(bannerId, color, icon, title, lines) {
+  const banner = document.getElementById(bannerId);
+  if (!banner) return;
+  banner.innerHTML = `
+    <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; flex-wrap:wrap;">
+      <div>
+        <div style="font-size:0.95rem; font-weight:800; color:#f8fafc; display:flex; align-items:center; gap:0.5rem;">
+          <i class="fa-solid ${icon}" style="color:${color};"></i><span>${title}</span>
+        </div>
+        <div style="font-size:0.84rem; color:#f8fafc; margin-top:0.35rem; display:flex; flex-wrap:wrap; gap:0.85rem;">
+          ${lines.map(l => `<span>${l}</span>`).join("")}
+        </div>
+      </div>
+      <button type="button" class="btn-icon" onclick="document.getElementById('${bannerId}').style.display='none'" title="إغلاق الملخص" style="width:28px; height:28px;">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>`;
+  banner.style.display = "block";
+}
+
+// توليد جماعي للأسماء الإنجليزية مع استثناء الأسماء اليدوية
+window.bulkGenerateEnglishNames = function() {
+  const items = appConfig && Array.isArray(appConfig.menuItems) ? appConfig.menuItems : [];
+  if (!items.length) { showToast("لا توجد أصناف في المنيو حالياً", "info"); return; }
+  let generated = 0, skippedManual = 0;
+  items.forEach(item => {
+    if (!item || !item.name) return;
+    if (isItemNameEnManual(item)) { item.isManualNameEn = true; skippedManual++; return; }
+    item.nameEn = aiTranslateDishName(item.name);
+    item.isManualNameEn = false;
+    generated++;
+  });
+  saveAllChangesLive(true);
+  createAutoBackup(`توليد جماعي للأسماء الإنجليزية (${generated} مولّد / ${skippedManual} يدوي مستثنى)`, true);
+  renderItemsTab();
+  renderBulkSummaryBanner("bulkNameEnSummaryBanner", "#38bdf8", "fa-language", "تم توليد الأسماء الإنجليزية بنجاح!", [
+    `✨ أسماء تم توليدها بالـ AI: <strong style="color:#34d399;">${generated} صنف</strong>`,
+    `🛡️ أسماء يدوية مستثناة: <strong style="color:#fcd34d;">${skippedManual} صنف</strong>`,
+    `📦 الإجمالي المفحوص: <strong>${items.length} صنف</strong>`
+  ]);
+  showToast(`🌐 تم توليد ${generated} اسم إنجليزي • واستثناء ${skippedManual} اسم يدوي`, "success", 6000);
+  return { generated, skippedManual, total: items.length };
+};
+
+function itemHasImage(item) {
+  const img = String((item && item.image) || "").trim();
+  return Boolean(img) && !/^(null|undefined|#)$/i.test(img);
+}
+
+// توليد/مطابقة صور جماعياً للأصناف بدون صورة (الأرشيف أولاً ثم الـ AI)
+let isBulkImagesRunning = false;
+window.bulkGenerateMissingImages = async function() {
+  if (isBulkImagesRunning) return;
+  const items = appConfig && Array.isArray(appConfig.menuItems) ? appConfig.menuItems : [];
+  const targets = items.filter(it => it && it.name && !itemHasImage(it));
+  const skipped = items.length - targets.length;
+  if (!targets.length) {
+    renderBulkSummaryBanner("bulkAiImagesSummaryBanner", "#f472b6", "fa-images", "كل الأصناف لديها صور بالفعل ✅", [
+      `🖼️ أصناف لديها صورة وتم تخطيها: <strong>${skipped} صنف</strong>`
+    ]);
+    showToast("كل الأصناف لديها صور بالفعل — لا شيء للتوليد", "info");
+    return { archive: 0, generated: 0, failed: 0, skipped };
+  }
+  const btn = document.getElementById("bulkAiImagesBtn");
+  const btnHtml = btn ? btn.innerHTML : "";
+  const activeFolder = typeof getActiveImageFolder === "function" ? getActiveImageFolder() : "default-menu";
+  const catMap = {};
+  (appConfig.categories || []).forEach(c => { if (c && c.id) catMap[c.id] = c.name || ""; });
+
+  let fromArchive = 0, generated = 0, failed = 0;
+  isBulkImagesRunning = true;
+  if (btn) btn.disabled = true;
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      const item = targets[i];
+      if (btn) btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>جاري معالجة ${i + 1} / ${targets.length}...</span>`;
+      try {
+        const resolved = await resolveSmartItemImage({
+          nameAr: item.name || "", nameEn: item.nameEn || "",
+          categoryId: item.category || "", categoryName: catMap[item.category] || "",
+          description: item.description || "", forceGenerate: false
+        });
+        if (resolved && resolved.url) {
+          item.image = resolved.url;
+          if (resolved.source === "archive") fromArchive++; else generated++;
+          try {
+            recordImageInHistory(resolved.url, item.name, {
+              folder: resolved.folder || activeFolder, path: resolved.url,
+              category: item.category, categoryName: catMap[item.category] || "",
+              keywords: extractSearchKeywords(`${item.name} ${item.nameEn || ""} ${catMap[item.category] || ""} ${item.description || ""}`),
+              source: resolved.source === "archive" ? "archive" : "ai-generated"
+            });
+          } catch (e) {}
+        } else failed++;
+      } catch (e) {
+        console.warn("bulk image failed", item.name, e);
+        failed++;
+      }
+    }
+  } finally {
+    isBulkImagesRunning = false;
+    if (btn) { btn.disabled = false; btn.innerHTML = btnHtml; }
+  }
+  saveAllChangesLive(true);
+  createAutoBackup(`توليد صور جماعي (${fromArchive} أرشيف / ${generated} AI / ${skipped} متخطى)`, true);
+  renderItemsTab();
+  renderBulkSummaryBanner("bulkAiImagesSummaryBanner", "#f472b6", "fa-images", "اكتمل التوليد الجماعي للصور!", [
+    `🗂️ صور من الأرشيف: <strong style="color:#34d399;">${fromArchive}</strong>`,
+    `✨ صور مولّدة بالـ AI في pic/${escapeHtml(activeFolder)}/: <strong style="color:#a78bfa;">${generated}</strong>`,
+    `⏭️ أصناف لديها صورة وتم تخطيها: <strong style="color:#fcd34d;">${skipped}</strong>`,
+    failed ? `⚠️ فشل: <strong style="color:#f87171;">${failed}</strong>` : ""
+  ].filter(Boolean));
+  showToast(`🖼️ تمت معالجة ${targets.length} صنف: ${fromArchive} من الأرشيف • ${generated} بالـ AI`, "success", 6500);
+  return { archive: fromArchive, generated, failed, skipped };
+};
+
+// مفتاح البيع بالوزن في نافذة الصنف
+window.toggleWeightPricing = function(enabled) {
+  const box = document.getElementById("itemWeightPricingContainer");
+  const sizesSwitch = document.getElementById("itemMultiSizesSwitchGroup");
+  const singlePrice = document.getElementById("itemSinglePriceGroup");
+  const hasSizesCb = document.getElementById("itemModalHasSizes");
+  if (box) box.style.display = enabled ? "block" : "none";
+  if (sizesSwitch) sizesSwitch.style.display = enabled ? "none" : "";
+  if (enabled) {
+    if (hasSizesCb) hasSizesCb.checked = false;
+    toggleMultiSizes(false);
+    if (singlePrice) singlePrice.style.display = "none";
+    if (!getInputValue("itemModalPricePerKg")) setInputValue("itemModalPricePerKg", getInputValue("itemModalPrice") || "");
+    if (!getInputValue("itemModalDefaultWeight")) setInputValue("itemModalDefaultWeight", "0.5");
+    if (!getInputValue("itemModalWeightStep")) setInputValue("itemModalWeightStep", "0.25");
+    if (!getInputValue("itemModalWeightPresets")) setInputValue("itemModalWeightPresets", "0.25, 0.5, 0.75, 1");
+  } else {
+    toggleMultiSizes(Boolean(hasSizesCb && hasSizesCb.checked));
+  }
+};
 
 window.toggleItemAvailability = function(itemId, isChecked) {
   const item = (appConfig.menuItems || []).find(i => i.id === itemId);
@@ -1086,12 +1590,44 @@ function renderSizesRepeater() {
   container.innerHTML = html;
 }
 
+let currentItemPrepTimeIsManual = false;
+
+function updatePrepTimeModeHint() {
+  const hint = document.getElementById("prepTimeModeHint");
+  const val = getInputValue("itemModalPrepTime").trim();
+  if (!hint) return;
+  if (!val) {
+    hint.style.display = "none";
+    return;
+  }
+  if (currentItemPrepTimeIsManual) {
+    hint.className = "prep-mode-hint is-manual";
+    hint.innerHTML = `<i class="fa-solid fa-shield-halved"></i> وقت مُدخل يدوياً — محمي ومستثنى من التحديث الجماعي`;
+  } else {
+    hint.className = "prep-mode-hint is-auto";
+    hint.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i> وقت تلقائي بالـ AI — قابل للتحديث الجماعي أو التعديل اليدوي`;
+  }
+  hint.style.display = "flex";
+}
+
+window.markItemPrepTimeManual = function() {
+  const val = getInputValue("itemModalPrepTime").trim();
+  currentItemPrepTimeIsManual = Boolean(val);
+  updatePrepTimeModeHint();
+};
+
 window.openItemModal = function(itemId = null) {
   editingItemId = itemId;
   const modal = document.getElementById("itemModal");
   const titleEl = document.getElementById("itemModalTitle");
 
   updateCategoryDropdowns();
+  hideAiImageStatusBanner();
+
+  const folderBadge = document.getElementById("itemModalActiveFolderBadge");
+  if (folderBadge && typeof getActiveImageFolder === "function") {
+    folderBadge.textContent = `(القسم النشط: pic/${getActiveImageFolder()}/)`;
+  }
 
   if (itemId) {
     const item = (appConfig.menuItems || []).find(i => i.id === itemId);
@@ -1102,10 +1638,13 @@ window.openItemModal = function(itemId = null) {
     setInputValue("itemModalNameEn", item.nameEn || "");
     setInputValue("modalItemCategory", item.category || "");
     setInputValue("itemModalPrice", item.price || 0);
+    setInputValue("itemModalOriginalPrice", item.originalPrice > item.price ? item.originalPrice : "");
+    setInputValue("itemModalAddons", Array.isArray(item.addons) && item.addons.length ? item.addons.map(a => `${a.name}: ${a.price}`).join(" | ") : "");
     setInputValue("itemModalCalories", item.calories || 0);
     setInputValue("itemModalPrepTime", item.prepTime || "");
     setInputValue("itemModalImage", item.image || "");
     setInputValue("itemModalDescription", item.description || "");
+    currentItemPrepTimeIsManual = isItemPrepTimeManual(item);
 
     const hasSizes = !!(item.hasSizes && item.sizes && item.sizes.length > 0);
     const hasSizesCheckbox = document.getElementById("itemModalHasSizes");
@@ -1114,6 +1653,16 @@ window.openItemModal = function(itemId = null) {
     currentSizes = hasSizes ? JSON.parse(JSON.stringify(item.sizes)) : [];
     toggleMultiSizes(hasSizes);
     if (hasSizes) renderSizesRepeater();
+
+    currentItemNameEnIsManual = isItemNameEnManual(item);
+    const isWeight = item.pricingType === "weight";
+    const weightCb = document.getElementById("itemModalIsWeight");
+    if (weightCb) weightCb.checked = isWeight;
+    setInputValue("itemModalPricePerKg", isWeight ? (item.pricePerKg || item.price || "") : "");
+    setInputValue("itemModalDefaultWeight", isWeight ? (item.defaultWeight || 0.5) : "");
+    setInputValue("itemModalWeightStep", isWeight ? (item.weightStep || 0.25) : "");
+    setInputValue("itemModalWeightPresets", isWeight ? (Array.isArray(item.weightPresets) && item.weightPresets.length ? item.weightPresets.join(", ") : "0.25, 0.5, 0.75, 1") : "");
+    toggleWeightPricing(isWeight);
 
     const tags = item.tags || [];
     document.getElementById("tagBestseller").checked = tags.includes("bestseller");
@@ -1128,15 +1677,25 @@ window.openItemModal = function(itemId = null) {
     setInputValue("itemModalNameAr", "");
     setInputValue("itemModalNameEn", "");
     setInputValue("itemModalPrice", "");
+    setInputValue("itemModalOriginalPrice", "");
+    setInputValue("itemModalAddons", "");
     setInputValue("itemModalCalories", 0);
-    setInputValue("itemModalPrepTime", "10-15 دقيقة");
-    setInputValue("itemModalImage", "https://images.unsplash.com/photo-1625813506062-0aeb1d7a094b?auto=format&fit=crop&w=800&q=80");
+    // ترك وقت التجهيز والصورة فارغين ليقوم النظام بمطابقة الأرشيف أولاً ثم التوليد/التقدير بالـ AI تلقائياً عند الحفظ
+    setInputValue("itemModalPrepTime", "");
+    setInputValue("itemModalImage", "");
     setInputValue("itemModalDescription", "");
+    currentItemPrepTimeIsManual = false;
 
     const hasSizesCheckbox = document.getElementById("itemModalHasSizes");
     if (hasSizesCheckbox) hasSizesCheckbox.checked = false;
     currentSizes = [];
     toggleMultiSizes(false);
+
+    currentItemNameEnIsManual = false;
+    const weightCbNew = document.getElementById("itemModalIsWeight");
+    if (weightCbNew) weightCbNew.checked = false;
+    ["itemModalPricePerKg", "itemModalDefaultWeight", "itemModalWeightStep", "itemModalWeightPresets"].forEach(id => setInputValue(id, ""));
+    toggleWeightPricing(false);
 
     document.getElementById("tagBestseller").checked = false;
     document.getElementById("tagSpicy").checked = false;
@@ -1145,6 +1704,7 @@ window.openItemModal = function(itemId = null) {
     document.getElementById("itemModalAvailable").checked = true;
   }
 
+  updatePrepTimeModeHint();
   updateItemModalImagePreview();
   modal.classList.add("active");
   setTimeout(() => {
@@ -1161,36 +1721,76 @@ window.closeItemModal = function() {
   if (modal) modal.classList.remove("active");
   editingItemId = null;
   currentSizes = [];
+  currentItemPrepTimeIsManual = false;
+  hideAiImageStatusBanner();
+};
+
+window.onManualItemImageInput = function() {
+  hideAiImageStatusBanner();
+  updateItemModalImagePreview();
 };
 
 window.updateItemModalImagePreview = function() {
-  const url = document.getElementById("itemModalImage")?.value || "";
+  const url = (document.getElementById("itemModalImage")?.value || "").trim();
   const preview = document.getElementById("itemModalImagePreview");
   if (!preview) return;
-  preview.innerHTML = `<img src="${url}" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;" onerror="this.src='https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80';">`;
+  if (!url) {
+    preview.innerHTML = `<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%; height:100%; color:#a78bfa; gap:2px; text-align:center; padding:4px;" title="سيتم اختيار صورة مطابقة من الأرشيف أو توليد صورة بالـ AI تلقائياً عند الحفظ"><i class="fa-solid fa-wand-magic-sparkles" style="font-size:1.15rem;"></i><span style="font-size:0.55rem; color:#cbd5e1; font-weight:700;">تلقائي AI</span></div>`;
+    return;
+  }
+  const resolvedSrc = typeof resolveAdminImagePreviewSrc === "function" ? resolveAdminImagePreviewSrc(url) : url;
+  preview.innerHTML = `<img src="${resolvedSrc}" style="width:100%; height:100%; object-fit:cover; border-radius:inherit;" onerror="this.src='https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80';">`;
 };
 
-window.saveItemModal = function() {
+let isSavingItemModal = false;
+
+window.saveItemModal = async function() {
+  if (isSavingItemModal) return;
+
   const nameAr = getInputValue("itemModalNameAr").trim();
-  const nameEn = getInputValue("itemModalNameEn").trim();
+  let nameEn = getInputValue("itemModalNameEn").trim();
   let id = getInputValue("itemModalId").trim();
   const category = getInputValue("modalItemCategory") || "all";
   const calories = parseInt(getInputValue("itemModalCalories")) || 0;
-  const prepTime = getInputValue("itemModalPrepTime").trim();
-  const image = getInputValue("itemModalImage").trim();
+  let prepTime = getInputValue("itemModalPrepTime").trim();
+  let image = getInputValue("itemModalImage").trim();
   const description = getInputValue("itemModalDescription").trim();
   const isAvailable = document.getElementById("itemModalAvailable").checked;
-  const hasSizes = document.getElementById("itemModalHasSizes").checked;
+  const isWeight = Boolean(document.getElementById("itemModalIsWeight")?.checked);
+  const hasSizes = !isWeight && document.getElementById("itemModalHasSizes").checked;
 
   if (!nameAr) {
     showToast("يرجى كتابة اسم الصنف بالعربية", "error");
     return;
   }
 
+  // الاسم الإنجليزي: لو فارغ يُولّد تلقائياً بالـ AI، ولو مكتوب يدوياً يُحمى
+  let isManualNameEn = Boolean(nameEn && currentItemNameEnIsManual);
+  if (!nameEn) {
+    nameEn = aiTranslateDishName(nameAr);
+    isManualNameEn = false;
+    setInputValue("itemModalNameEn", nameEn);
+  }
+
   let finalPrice = 0;
   let finalSizes = [];
+  let weightFields = {};
 
-  if (hasSizes) {
+  if (isWeight) {
+    const pricePerKg = parseFloat(getInputValue("itemModalPricePerKg")) || 0;
+    if (pricePerKg <= 0) {
+      showToast("يرجى إدخال سعر صحيح للكيلو", "error");
+      return;
+    }
+    const defaultWeight = parseFloat(getInputValue("itemModalDefaultWeight")) || 0.5;
+    const weightStep = parseFloat(getInputValue("itemModalWeightStep")) || 0.25;
+    let weightPresets = String(getInputValue("itemModalWeightPresets") || "")
+      .split(/[,،\s]+/).map(v => parseFloat(v)).filter(v => v > 0 && v <= 50);
+    if (!weightPresets.length) weightPresets = [0.25, 0.5, 0.75, 1];
+    weightPresets = Array.from(new Set(weightPresets)).sort((a, b) => a - b);
+    finalPrice = pricePerKg;
+    weightFields = { pricingType: "weight", weightUnit: "kg", pricePerKg, defaultWeight, weightStep, weightPresets };
+  } else if (hasSizes) {
     if (currentSizes.length === 0) {
       showToast("يرجى إضافة حجم وسعر واحد على الأقل", "error");
       return;
@@ -1218,48 +1818,144 @@ window.saveItemModal = function() {
     id = "item_" + Math.random().toString(36).substring(2, 7);
   }
 
-  const tags = [];
-  if (document.getElementById("tagBestseller").checked) tags.push("bestseller");
-  if (document.getElementById("tagSpicy").checked) tags.push("spicy");
-  if (document.getElementById("tagFamily").checked) tags.push("family");
-  if (document.getElementById("tagNew").checked) tags.push("new");
+  const catObj = (appConfig.categories || []).find(c => c.id === category);
+  const categoryName = catObj ? catObj.name : "";
+  const activeFolder = typeof getActiveImageFolder === "function" ? getActiveImageFolder() : "default-menu";
 
-  if (!appConfig.menuItems) appConfig.menuItems = [];
+  const saveBtn = document.getElementById("saveItemModalBtn");
+  const originalSaveHtml = saveBtn ? saveBtn.innerHTML : "";
+  let imageResolutionSource = "manual";
+  let imageResolutionNotice = "";
+  let prepTimeNotice = "";
+  let isManualPrepTime = Boolean(prepTime && currentItemPrepTimeIsManual);
 
-  const itemObj = {
-    id,
-    name: nameAr,
-    nameEn,
-    category,
-    price: finalPrice,
-    hasSizes: hasSizes,
-    sizes: finalSizes,
-    calories,
-    prepTime,
-    image,
-    description,
-    tags,
-    isAvailable
-  };
-
-  if (editingItemId) {
-    const index = appConfig.menuItems.findIndex(i => i.id === editingItemId);
-    if (index !== -1) {
-      appConfig.menuItems[index] = itemObj;
+  isSavingItemModal = true;
+  try {
+    // 1. تقدير وقت التجهيز تلقائياً بالـ AI عند تركه فارغاً
+    if (!prepTime) {
+      const est = estimatePrepTimeWithAI({
+        nameAr,
+        nameEn,
+        categoryName,
+        description,
+        hasSizes,
+        sizes: finalSizes
+      });
+      prepTime = est.prepTime;
+      isManualPrepTime = false;
+      setInputValue("itemModalPrepTime", prepTime);
+      prepTimeNotice = `⏱️ قدّر الـ AI وقت التجهيز تلقائياً: ${prepTime}`;
     }
-    showToast(`تم تعديل وجبة "${nameAr}" بنجاح!`, "success");
-  } else {
-    appConfig.menuItems.push(itemObj);
-    showToast(`تمت إضافة وجبة "${nameAr}" إلى القائمة!`, "success");
+
+    // 2. فحص سجل صور قسم المطعم الحالي أولاً، ثم باقي الأرشيف، ثم التوليد التلقائي بالـ AI
+    if (!image) {
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>جاري مطابقة الأرشيف / الـ AI...</span>`;
+      }
+      const resolved = await resolveSmartItemImage({
+        nameAr,
+        nameEn,
+        categoryId: category,
+        categoryName,
+        description,
+        forceGenerate: false
+      });
+      image = resolved.url;
+      imageResolutionSource = resolved.source;
+      setInputValue("itemModalImage", image);
+      updateItemModalImagePreview();
+
+      if (resolved.source === "archive") {
+        const scopeTxt = resolved.matchScope === "active-folder"
+          ? `من قسم المطعم (pic/${resolved.folder || activeFolder}/)`
+          : `من الأرشيف العام (${resolved.folder || "مشترك"})`;
+        imageResolutionNotice = `🖼️ تم اختيار صورة مطابقة ${scopeTxt}: "${resolved.matchTitle}" (تطابق ${resolved.confidence}%)`;
+      } else {
+        imageResolutionNotice = `✨ تم توليد صورة جديدة بالـ AI وحفظها في قسم pic/${activeFolder}/ وسجل الصور!`;
+      }
+    }
+
+    const tags = [];
+    if (document.getElementById("tagBestseller").checked) tags.push("bestseller");
+    if (document.getElementById("tagSpicy").checked) tags.push("spicy");
+    if (document.getElementById("tagFamily").checked) tags.push("family");
+    if (document.getElementById("tagNew").checked) tags.push("new");
+
+    if (!appConfig.menuItems) appConfig.menuItems = [];
+
+    const originalPriceRaw = parseFloat(getInputValue("itemModalOriginalPrice")) || 0;
+    const originalPrice = originalPriceRaw > finalPrice ? originalPriceRaw : 0;
+    const addonsRaw = getInputValue("itemModalAddons").trim();
+    const addons = addonsRaw
+      ? addonsRaw.split(/[|،\n]+/).map(part => {
+          const m = part.trim().match(/^(.+?)[:：]\s*(\d+(?:\.\d+)?)$/);
+          return m ? { name: m[1].trim(), price: Number(m[2]) } : { name: part.trim(), price: 0 };
+        }).filter(a => a.name)
+      : [];
+
+    const itemObj = {
+      id,
+      name: nameAr,
+      nameEn,
+      isManualNameEn,
+      category,
+      price: finalPrice,
+      ...(originalPrice ? { originalPrice } : {}),
+      ...(addons.length ? { addons } : {}),
+      pricingType: isWeight ? "weight" : "unit",
+      ...weightFields,
+      hasSizes: hasSizes,
+      sizes: finalSizes,
+      calories,
+      prepTime,
+      isManualPrepTime,
+      image,
+      description,
+      tags,
+      isAvailable
+    };
+
+    const isEditing = Boolean(editingItemId);
+    if (isEditing) {
+      const index = appConfig.menuItems.findIndex(i => i.id === editingItemId);
+      if (index !== -1) {
+        appConfig.menuItems[index] = itemObj;
+      }
+    } else {
+      appConfig.menuItems.push(itemObj);
+    }
+
+    // تسجيل/تحديث الصورة في سجل الصور المحفوظة مرتبطة بقسم المطعم النشط
+    if (image) {
+      recordImageInHistory(image, nameAr, {
+        folder: activeFolder,
+        path: image,
+        category,
+        categoryName,
+        keywords: extractSearchKeywords(`${nameAr} ${nameEn} ${categoryName} ${description}`),
+        source: imageResolutionSource === "ai-generated" ? "ai-generated" : (imageResolutionSource === "archive" ? "archive" : "menu")
+      });
+    }
+
+    closeItemModal();
+    saveAllChangesLive(true);
+    createAutoBackup(`${isEditing ? "تعديل" : "إضافة"} صنف: ${nameAr}`, true);
+    renderItemsTab();
+    renderCategoriesTab();
+    renderMediaGalleryTab();
+
+    // عرض الإشعارات الواضحة للمستخدم
+    showToast(isEditing ? `تم تعديل وجبة "${nameAr}" بنجاح!` : `تمت إضافة وجبة "${nameAr}" إلى القائمة!`, "success");
+    if (imageResolutionNotice) showToast(imageResolutionNotice, "info", 5500);
+    if (prepTimeNotice) showToast(prepTimeNotice, "info", 4500);
+  } finally {
+    isSavingItemModal = false;
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.innerHTML = originalSaveHtml;
+    }
   }
-
-  if (image) recordImageInHistory(image, nameAr);
-
-  closeItemModal();
-  saveAllChangesLive(true);
-  createAutoBackup(`تعديل/إضافة صنف: ${nameAr}`, true);
-  renderItemsTab();
-  renderCategoriesTab();
 };
 
 window.deleteMenuItem = function(itemId) {
@@ -2650,61 +3346,1156 @@ window.uploadBackupFile = function(file) {
 };
 
 // ==========================================================================
-// 10. إدارة متقدمة للصور والأرشيف (Image Manager & History)
+// 10. إدارة الصور الذكية بالـ AI وأرشيف الوسائط وتقدير وقت التجهيز
+//     (Smart Image History Reuse-First + AI Generation + AI Prep-Time Engine)
 // ==========================================================================
+
+// قاموس المفاهيم الغذائية ثنائي اللغة (عربي / إنجليزي) لمطابقة الأرشيف وتوليد أوصاف احترافية وتقدير وقت التجهيز
+const FOOD_SEMANTIC_CONCEPTS = [
+  // المشويات واللحوم
+  { id: "kofta", terms: ["كفته", "كفتة", "kofta", "kabab kofta", "سيخ كفته"], en: "charcoal grilled Egyptian beef kofta skewers with parsley and grilled tomatoes", prepMin: 20, prepMax: 25, icon: "🍢" },
+  { id: "kebab", terms: ["كباب", "كباب لحم", "كباب ضاني", "kebab", "lamb kebab", "meat cubes"], en: "charcoal grilled lamb and beef kebab cubes on skewers with grilled onions", prepMin: 20, prepMax: 28, icon: "🥩" },
+  { id: "shish_tawook", terms: ["شيش طاووق", "شيش", "طاووق", "shish", "tawook", "tawouk"], en: "charcoal grilled shish tawook marinated chicken skewers with bell peppers and garlic sauce", prepMin: 18, prepMax: 25, icon: "🍗" },
+  { id: "tarb", terms: ["طرب", "tarb"], en: "traditional Egyptian grilled tarb lamb kofta wrapped in caul fat on charcoal", prepMin: 20, prepMax: 25, icon: "🔥" },
+  { id: "ribs", terms: ["ريش", "ريش ضاني", "ريش بتلو", "ribs", "lamb chops", "chops"], en: "charcoal grilled tender lamb chops ribs seasoned with Middle Eastern herbs", prepMin: 22, prepMax: 30, icon: "🍖" },
+  { id: "grilled_chicken", terms: ["فراخ مشويه", "دجاج مشوي", "فراخ شيش", "فراخ على الفحم", "فراخ فحم", "نص فرخه", "ربع فرخه", "فرخه مشويه", "grilled chicken", "charcoal chicken"], en: "golden charcoal grilled whole chicken with smoky grill marks and spiced rice", prepMin: 20, prepMax: 28, icon: "🍗" },
+  { id: "mixed_grill", terms: ["مشكل مشويات", "ميكس جريل", "مكس جريل", "صينيه مشويات", "سرفيس مشويات", "مشويات مشكله", "mixed grill", "mix grill", "grill platter"], en: "lavish Middle Eastern mixed grill platter with kofta, kebab, shish tawook and lamb chops", prepMin: 25, prepMax: 35, icon: "🔥" },
+  { id: "sausage", terms: ["سجق", "سجق بلدي", "سجق شرقي", "sausage", "sujuk", "sojouk"], en: "sizzling Egyptian oriental spiced beef sausage with peppers and tomatoes", prepMin: 15, prepMax: 20, icon: "🌭" },
+  { id: "liver", terms: ["كبده", "كبدة", "كبده اسكندراني", "liver", "alexandrian liver"], en: "Egyptian Alexandrian pan-seared spiced beef liver with green chili and lemon", prepMin: 12, prepMax: 18, icon: "🥘" },
+  { id: "hawawshi", terms: ["حواوشي", "hawawshi", "hawawshy"], en: "crispy baked Egyptian hawawshi pita stuffed with spiced minced beef and herbs", prepMin: 15, prepMax: 20, icon: "🫓" },
+  { id: "steak", terms: ["ستيك", "ريب اي", "فيليه", "بيكاتا", "steak", "ribeye", "fillet", "piccata", "beef tenderloin"], en: "juicy seared gourmet beef steak with herb butter and grilled vegetables", prepMin: 18, prepMax: 25, icon: "🥩" },
+
+  // الطواجن والأكلات الشرقية
+  { id: "fatta", terms: ["فته", "فتة", "فته شاورما", "فته لحمه", "فته كوارع", "فته موزه", "fatta", "fatteh"], en: "authentic Egyptian fatta layered with crispy bread, white rice, garlic tomato sauce and tender meat", prepMin: 20, prepMax: 28, icon: "🍲" },
+  { id: "tagine", terms: ["طاجن", "طواجن", "عكاوي", "موزه", "باميه", "ورقه لحمه", "تورلي", "tagine", "casserole", "oxtail", "okra"], en: "bubbling clay pot Egyptian oven tagine with slow-braised tender meat and rich tomato sauce", prepMin: 25, prepMax: 35, icon: "🍲" },
+  { id: "molokhia", terms: ["ملوخيه", "ملوخية", "molokhia", "mulukhiyah"], en: "traditional Egyptian green molokhia soup served hot in clay bowl with garlic coriander topping", prepMin: 15, prepMax: 20, icon: "🍵" },
+  { id: "mahshi", terms: ["محشي", "ورق عنب", "كرنب", "كوسه", "باذنجان", "فلفل محشي", "ممبار", "mahshi", "vine leaves", "stuffed grape leaves", "mombar"], en: "traditional Egyptian stuffed vine leaves and vegetables mahshi platter with lemon slices", prepMin: 20, prepMax: 30, icon: "🌿" },
+  { id: "pigeon", terms: ["حمام", "حمام محشي", "حمام مشوي", "pigeon", "stuffed pigeon", "hamam"], en: "golden roasted Egyptian stuffed pigeon with spiced freekeh and rice", prepMin: 25, prepMax: 35, icon: "🍗" },
+  { id: "duck", terms: ["بط", "بط محشي", "duck", "roasted duck"], en: "crispy golden oven roasted duck served over spiced oriental rice", prepMin: 30, prepMax: 40, icon: "🍗" },
+  { id: "rice", terms: ["ارز", "رز", "ريزو", "كبسه", "مندي", "بسمتي", "معمر", "ارز بالخلطه", "rice", "rizo", "kabsa", "mandi", "biryani"], en: "fragrant spiced basmati rice platter topped with roasted nuts and herbs", prepMin: 12, prepMax: 18, icon: "🍚" },
+
+  // الوجبات السريعة والساندوتشات والغربي
+  { id: "zinger", terms: ["زنجر", "zinger", "كرانشي", "crunchy"], en: "crispy golden spicy zinger fried chicken burger with melted cheddar cheese and lettuce", prepMin: 12, prepMax: 15, icon: "🍔" },
+  { id: "burger", terms: ["برجر", "بيف برجر", "تشيز برجر", "سماش", "burger", "cheeseburger", "smash"], en: "juicy gourmet grilled beef burger with melted cheddar, caramelized onions and brioche bun", prepMin: 12, prepMax: 16, icon: "🍔" },
+  { id: "fried_chicken", terms: ["بروستد", "فرايد تشيكن", "كرسبي", "استربس", "تندر", "نجتس", "بانيه", "اسكالوب", "broasted", "fried chicken", "crispy", "strips", "tenders", "nuggets", "pane"], en: "crispy golden fried chicken strips and broasted chicken meal with dipping sauces", prepMin: 14, prepMax: 18, icon: "🍗" },
+  { id: "shawarma", terms: ["شاورما", "shawarma", "شاورمه"], en: "sliced Middle Eastern grilled shawarma wrap with garlic sauce and pickles", prepMin: 10, prepMax: 15, icon: "🌯" },
+  { id: "pizza", terms: ["بيتزا", "مارجريتا", "بيبروني", "سي فود", "pizza", "margherita", "pepperoni"], en: "artisan stone-baked gourmet pizza with bubbling melted mozzarella and fresh basil", prepMin: 15, prepMax: 22, icon: "🍕" },
+  { id: "pasta", terms: ["باستا", "مكرونه", "مكرونة", "نجرسكو", "الفريدو", "بشاميل", "لازانيا", "اسباجتي", "بيني", "فيتوتشيني", "pasta", "negresco", "alfredo", "lasagna", "spaghetti", "penne", "fettuccine", "macaroni"], en: "creamy gourmet Italian pasta dish topped with parmesan and fresh herbs", prepMin: 15, prepMax: 20, icon: "🍝" },
+  { id: "crepe", terms: ["كريب", "crepe", "كريب دجاج", "كريب لحم"], en: "golden folded savory crepe stuffed with crispy chicken, melted cheese and sauces", prepMin: 12, prepMax: 15, icon: "🌮" },
+  { id: "fajita", terms: ["فاهيتا", "كاساديا", "تشيكن جريل", "كوردون بلو", "fajita", "quesadilla", "cordon bleu"], en: "sizzling grilled chicken fajita with colorful bell peppers and melted cheese", prepMin: 15, prepMax: 20, icon: "🥘" },
+  { id: "hotdog", terms: ["هوت دوج", "هوتدوج", "فرانكفورتر", "hotdog", "hot dog"], en: "gourmet grilled hot dog sandwich with mustard, ketchup and crispy onions", prepMin: 8, prepMax: 12, icon: "🌭" },
+  { id: "sandwich", terms: ["ساندوتش", "ساندويتش", "سندوتش", "كيزر", "فرنساوي", "تورتيلا", "sandwich", "wrap", "sub", "tortilla"], en: "freshly toasted restaurant gourmet sandwich stuffed with tender fillings and crisp lettuce", prepMin: 10, prepMax: 15, icon: "🥪" },
+  { id: "seafood", terms: ["سمك", "جمبري", "كاليماري", "سبيط", "سلمون", "تونه", "مأكولات بحريه", "فيليه سمك", "fish", "shrimp", "prawns", "calamari", "salmon", "seafood"], en: "gourmet grilled seafood platter with succulent shrimp and fresh lemon herbs", prepMin: 18, prepMax: 25, icon: "🦐" },
+  { id: "sushi", terms: ["سوشي", "ماكي", "ساشيمي", "نيجيري", "نودلز", "رامن", "sushi", "maki", "sashimi", "ramen", "noodles"], en: "fresh artisanal Japanese sushi rolls platter with salmon, avocado, soy sauce and ginger", prepMin: 15, prepMax: 20, icon: "🍣" },
+
+  // المقبلات والسلطات والشوربات
+  { id: "fries", terms: ["بطاطس", "فرايز", "ودجز", "شيبسي", "بطاطس بالجبنه", "fries", "french fries", "wedges", "chips"], en: "crispy golden seasoned French fries served with creamy dipping sauce", prepMin: 8, prepMax: 12, icon: "🍟" },
+  { id: "appetizer", terms: ["سمبوسك", "كبيبه", "كبة", "مقبلات", "حلقات بصل", "موتزاريلا ستيكس", "اصابع جبنه", "samosa", "sambousek", "kibbeh", "onion rings", "mozzarella sticks", "appetizer"], en: "crispy golden Middle Eastern appetizers platter with samosa and kibbeh", prepMin: 10, prepMax: 14, icon: "🥟" },
+  { id: "salad", terms: ["سلطه", "سلطة", "سيزر", "تبوله", "فتوش", "كول سلو", "طحينه", "ثوميه", "بابا غنوج", "حمص", "مخلل", "salad", "caesar", "tabbouleh", "fattoush", "coleslaw", "tahini", "hummus"], en: "vibrant fresh gourmet restaurant salad bowl with crisp greens and dressing", prepMin: 5, prepMax: 8, icon: "🥗" },
+  { id: "soup", terms: ["شوربه", "شوربة", "لسان عصفور", "كريمه", "مشروم", "عدس", "soup", "orzo", "cream soup", "lentil soup"], en: "steaming hot gourmet restaurant soup served in ceramic bowl with toasted croutons", prepMin: 8, prepMax: 12, icon: "🥣" },
+  { id: "kids_meal", terms: ["اطفال", "أطفال", "كيدز", "kids", "happy meal"], en: "colorful appetizing kids restaurant meal box with crispy nuggets and golden fries", prepMin: 10, prepMax: 14, icon: "🧸" },
+
+  // الحلويات والمشروبات
+  { id: "molten_cake", terms: ["مولتن", "كيك", "تشيز كيك", "براونيز", "تارت", "تيراميسو", "جاتوه", "molten", "cake", "cheesecake", "brownie", "tiramisu"], en: "decadent warm chocolate molten lava cake with vanilla ice cream scoop", prepMin: 8, prepMax: 12, icon: "🍰" },
+  { id: "waffle", terms: ["وافل", "بان كيك", "دوناتس", "waffle", "pancake", "donuts"], en: "crispy Belgian waffle drizzled with rich melted chocolate and fresh berries", prepMin: 8, prepMax: 12, icon: "🧇" },
+  { id: "oriental_sweet", terms: ["ام علي", "أم علي", "كنافه", "كنافة", "بسبوسه", "بقلاوه", "رز بلبن", "مهلبيه", "حلويات شرقيه", "om ali", "kunafa", "basbousa", "baklava", "rice pudding"], en: "traditional Egyptian oriental dessert kunafa and om ali topped with pistachios and cream", prepMin: 8, prepMax: 14, icon: "🍮" },
+  { id: "ice_cream", terms: ["ايس كريم", "آيس كريم", "جيلاتو", "صنداي", "ميلك شيك", "ice cream", "gelato", "sundae", "milkshake"], en: "creamy gourmet ice cream scoops in glass bowl with chocolate drizzle", prepMin: 4, prepMax: 7, icon: "🍨" },
+  { id: "juice", terms: ["عصير", "فريش", "مانجو", "فراوله", "جوافه", "برتقال", "ليمون", "سموزي", "موهيتو", "كوكتيل", "juice", "smoothie", "mojito", "mango", "strawberry", "orange", "lemon"], en: "refreshing freshly squeezed tropical fruit juice glass with ice and mint garnish", prepMin: 5, prepMax: 7, icon: "🍹" },
+  { id: "coffee", terms: ["قهوه", "قهوة", "لاتيه", "كابتشينو", "اسبريسو", "موكا", "نسكافيه", "شاي", "ينسون", "سحلب", "هوت شوكليت", "coffee", "latte", "cappuccino", "espresso", "mocha", "tea", "hot chocolate"], en: "barista crafted hot specialty coffee latte with delicate foam art in ceramic cup", prepMin: 5, prepMax: 7, icon: "☕" },
+  { id: "soda", terms: ["بيبسي", "كوكاكولا", "كولا", "سفن", "سبرايت", "ميرندا", "فانتا", "صودا", "مياه", "ماء", "كانز", "مشروب غازي", "pepsi", "cola", "coca", "7up", "sprite", "soda", "water", "soft drink"], en: "chilled sparkling soft drink glass with ice cubes and fresh lemon slice", prepMin: 3, prepMax: 5, icon: "🥤" }
+];
+
+const STOP_WORDS_AR_EN = new Set([
+  "وجبه", "وجبة", "طبق", "صنف", "طلب", "كبير", "كبيره", "صغير", "صغيره", "وسط", "متوسط",
+  "ربع", "نصف", "نص", "كيلو", "سوبر", "اكسترا", "اضافه", "جديد", "حار", "بارد", "خاص",
+  "مميز", "بلدي", "عادي", "كومبو", "دبل", "سنجل", "عائلي", "عائليه", "مع", "من", "في",
+  "علي", "على", "او", "بال", "و", "ال", "طازه", "طازج", "ممتاز", "ملكي", "جامبو",
+  "meal", "dish", "plate", "special", "super", "large", "small", "medium", "regular",
+  "combo", "double", "single", "extra", "new", "hot", "cold", "spicy", "with", "and",
+  "the", "of", "fresh", "royal", "king", "family", "classic", "original"
+]);
+
+function normalizeTextForAiMatch(str) {
+  if (!str) return "";
+  return String(str)
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "") // إزالة التشكيل والتطويل
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ي")
+    .replace(/[^a-z0-9\u0621-\u064A\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extractSearchKeywords(text) {
+  const norm = normalizeTextForAiMatch(text);
+  if (!norm) return [];
+  const rawTokens = norm.split(" ").filter(Boolean);
+  const tokens = new Set();
+  rawTokens.forEach((tok) => {
+    const clean = tok.startsWith("ال") && tok.length >= 4 ? tok.slice(2) : tok;
+    if (clean.length >= 2 && !STOP_WORDS_AR_EN.has(clean) && !STOP_WORDS_AR_EN.has(tok)) {
+      tokens.add(clean);
+    }
+  });
+  return Array.from(tokens);
+}
+
+function detectFoodConcepts(text) {
+  const norm = normalizeTextForAiMatch(text);
+  if (!norm) return [];
+  const rawTokens = new Set(norm.split(" ").filter(Boolean));
+  const tokens = new Set(extractSearchKeywords(norm));
+  const matched = [];
+
+  FOOD_SEMANTIC_CONCEPTS.forEach((concept) => {
+    let hit = false;
+    for (const term of concept.terms) {
+      const nTerm = normalizeTextForAiMatch(term);
+      if (!nTerm) continue;
+      if (nTerm.includes(" ")) {
+        if (norm.includes(nTerm)) { hit = true; break; }
+      } else {
+        const stripped = nTerm.startsWith("ال") && nTerm.length >= 4 ? nTerm.slice(2) : nTerm;
+        const isAscii = /^[a-z0-9]+$/.test(stripped);
+        if (tokens.has(stripped) || tokens.has(nTerm) || rawTokens.has(nTerm)) {
+          hit = true;
+          break;
+        }
+        // تطابق جزئي آمن للجذور العربية الطويلة فقط (>= 5 حروف) لتفادي التطابق العرضي داخل كلمات إنجليزية مختلفة مثل pane داخل japanese
+        if (!isAscii && stripped.length >= 5 && norm.includes(stripped)) {
+          hit = true;
+          break;
+        }
+      }
+    }
+    if (hit) matched.push(concept);
+  });
+
+  return matched;
+}
+
+// --------------------------------------------------------------------------
+// 0) نظام أقسام/مجلدات الصور لكل مطعم وعميل (Per-Restaurant Image Folders: pic/<folder>/)
+// --------------------------------------------------------------------------
+let activeGalleryFilterFolder = "__active__"; // "__active__" | "__all__" | "<folderSlug>"
+
+function slugifyImageFolder(raw) {
+  if (!raw) return "";
+  const arMap = {
+    "ا": "a", "أ": "a", "إ": "e", "آ": "a", "ب": "b", "ت": "t", "ث": "th",
+    "ج": "g", "ح": "h", "خ": "kh", "د": "d", "ذ": "z", "ر": "r", "ز": "z",
+    "س": "s", "ش": "sh", "ص": "s", "ض": "d", "ط": "t", "ظ": "z", "ع": "a",
+    "غ": "gh", "ف": "f", "ق": "q", "ك": "k", "ل": "l", "م": "m", "ن": "n",
+    "ه": "h", "ة": "a", "و": "w", "ؤ": "w", "ي": "y", "ى": "a", "ئ": "y"
+  };
+  let str = String(raw).trim().toLowerCase()
+    .replace(/^pic[\\/]+/i, "")
+    .replace(/^مطعم\s+/i, "")
+    .replace(/^restaurant\s+/i, "");
+
+  let out = "";
+  for (const ch of str) {
+    if (/[a-z0-9]/.test(ch)) out += ch;
+    else if (arMap[ch]) out += arMap[ch];
+    else if (/[\s\-_\/\\]/.test(ch)) out += "-";
+  }
+  return out.replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+}
+
+function suggestImageFolderName() {
+  const r = (appConfig && appConfig.restaurant) ? appConfig.restaurant : {};
+  const fromEn = slugifyImageFolder(r.nameEn || "");
+  if (fromEn) return fromEn;
+  const fromAr = slugifyImageFolder(r.name || "");
+  if (fromAr) return fromAr;
+  return "default-menu";
+}
+
+function getImageFoldersList() {
+  let list = [];
+  try {
+    const raw = localStorage.getItem("bederpos_image_folders");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) list = parsed.map(slugifyImageFolder).filter(Boolean);
+    }
+  } catch (e) {}
+  return Array.from(new Set(list));
+}
+
+function saveImageFoldersList(list) {
+  const clean = Array.from(new Set((list || []).map(slugifyImageFolder).filter(Boolean)));
+  try {
+    localStorage.setItem("bederpos_image_folders", JSON.stringify(clean));
+  } catch (e) {}
+  return clean;
+}
+
+function ensureImageFolderRegistered(slug) {
+  const clean = slugifyImageFolder(slug) || "default-menu";
+  const list = getImageFoldersList();
+  if (!list.includes(clean)) {
+    list.unshift(clean);
+    saveImageFoldersList(list);
+  }
+  return clean;
+}
+
+function getActiveImageFolder() {
+  let folder = (appConfig && appConfig.restaurant && appConfig.restaurant.imageFolder)
+    ? slugifyImageFolder(appConfig.restaurant.imageFolder)
+    : "";
+  if (!folder) {
+    folder = suggestImageFolderName();
+    if (appConfig && appConfig.restaurant) {
+      appConfig.restaurant.imageFolder = folder;
+    }
+  }
+  return ensureImageFolderRegistered(folder);
+}
+
+window.setActiveImageFolder = function(folderName, showFeedback = false) {
+  const clean = slugifyImageFolder(folderName);
+  if (!clean) {
+    if (showFeedback) showToast("يرجى إدخال اسم قسم صور صالح (حروف إنجليزية أو عربية)", "error");
+    return getActiveImageFolder();
+  }
+  if (!appConfig.restaurant) appConfig.restaurant = {};
+  appConfig.restaurant.imageFolder = clean;
+  ensureImageFolderRegistered(clean);
+  activeGalleryFilterFolder = "__active__";
+
+  setInputValue("genImageFolder", clean);
+  renderImageFoldersUI();
+  renderMediaGalleryTab();
+  renderExportCode();
+  saveAllChangesLive(true);
+
+  if (showFeedback) {
+    showToast(`📁 تم تفعيل قسم الصور الخاص بالمطعم: pic/${clean}/`, "success");
+  }
+  return clean;
+};
+
+window.createImageFolder = function() {
+  const input = document.getElementById("newImageFolderInput");
+  const raw = input ? input.value.trim() : "";
+  const clean = slugifyImageFolder(raw);
+  if (!clean) {
+    showToast("يرجى كتابة اسم قسم صور جديد أولاً (مثال: el-khal أو burger-house)", "error");
+    if (input) input.focus();
+    return null;
+  }
+
+  ensureImageFolderRegistered(clean);
+  if (input) input.value = "";
+  window.setActiveImageFolder(clean, false);
+
+  // إنشاء المجلد الفرعي فعلياً داخل pic/<clean>/ إذا كان مجلد المشروع مربوطاً
+  if (projectDirHandle) {
+    projectDirHandle.getDirectoryHandle("pic", { create: true })
+      .then(picDir => picDir.getDirectoryHandle(clean, { create: true }))
+      .catch(() => {});
+  }
+
+  showToast(`✅ تم إنشاء وتفعيل قسم الصور الجديد: pic/${clean}/`, "success");
+  return clean;
+};
+
+window.suggestImageFolderFromRestaurant = function(applyNow = true) {
+  const suggested = suggestImageFolderName();
+  const newInput = document.getElementById("newImageFolderInput");
+  if (newInput) newInput.value = suggested;
+  if (applyNow) {
+    window.setActiveImageFolder(suggested, true);
+  }
+  return suggested;
+};
+
+function buildPicFileName(title, ext = "jpg") {
+  const slug = slugifyImageFolder(title || "dish") || "dish";
+  const stamp = Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 4);
+  return `${slug.slice(0, 28)}_${stamp}.${ext}`;
+}
+
+function buildPicRelativePath(folderSlug, filename) {
+  const folder = slugifyImageFolder(folderSlug) || getActiveImageFolder();
+  return `pic/${folder}/${filename}`;
+}
+
+function saveLocalPicCache(picPath, dataUrl) {
+  if (!picPath || !dataUrl || !dataUrl.startsWith("data:image")) return;
+  try {
+    const raw = localStorage.getItem("bederpos_local_pic_cache");
+    const cache = raw ? JSON.parse(raw) : {};
+    cache[picPath] = dataUrl;
+    const keys = Object.keys(cache);
+    if (keys.length > 45) {
+      delete cache[keys[0]];
+    }
+    localStorage.setItem("bederpos_local_pic_cache", JSON.stringify(cache));
+  } catch (e) {
+    try {
+      // في حالة امتلاء مساحة التخزين، نحتفظ بأحدث 15 صورة في الكاش المؤقت
+      const raw = localStorage.getItem("bederpos_local_pic_cache");
+      const cache = raw ? JSON.parse(raw) : {};
+      const recent = Object.keys(cache).slice(-14);
+      const slim = {};
+      recent.forEach(k => { slim[k] = cache[k]; });
+      slim[picPath] = dataUrl;
+      localStorage.setItem("bederpos_local_pic_cache", JSON.stringify(slim));
+    } catch (e2) {}
+  }
+}
+
+function getLocalPicCache(picPath) {
+  if (!picPath) return "";
+  try {
+    const raw = localStorage.getItem("bederpos_local_pic_cache");
+    if (raw) {
+      const cache = JSON.parse(raw);
+      if (cache && cache[picPath]) return cache[picPath];
+    }
+  } catch (e) {}
+  const hist = getImageHistoryList();
+  const hit = hist.find(h => h && (h.url === picPath || h.path === picPath) && h.previewDataUrl);
+  return hit ? hit.previewDataUrl : "";
+}
+
+function resolveAdminImagePreviewSrc(rawSrc) {
+  const src = (rawSrc || "").trim();
+  if (!src) return "";
+  if (src.startsWith("pic/")) {
+    const cached = getLocalPicCache(src);
+    if (cached) return cached;
+  }
+  return src;
+}
+
+function dataUrlToBlob(dataUrl) {
+  const parts = String(dataUrl || "").split(",");
+  if (parts.length < 2) return null;
+  const mimeMatch = parts[0].match(/:(.*?);/);
+  const mime = mimeMatch ? mimeMatch[1] : "image/jpeg";
+  const binStr = atob(parts[1]);
+  const arr = new Uint8Array(binStr.length);
+  for (let i = 0; i < binStr.length; i++) arr[i] = binStr.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+
+async function writeBlobFileToDir(rootDir, pathParts, blob) {
+  let currentDir = rootDir;
+  for (let i = 0; i < pathParts.length - 1; i++) {
+    currentDir = await currentDir.getDirectoryHandle(pathParts[i], { create: true });
+  }
+  const fileHandle = await currentDir.getFileHandle(pathParts[pathParts.length - 1], { create: true });
+  const writable = await fileHandle.createWritable();
+  await writable.write(blob);
+  await writable.close();
+}
+
+async function persistImageToFolderDiskIfLinked(picPath, dataUrl) {
+  if (!projectDirHandle || !picPath || !picPath.startsWith("pic/") || !dataUrl || !dataUrl.startsWith("data:image")) {
+    return false;
+  }
+  try {
+    const blob = dataUrlToBlob(dataUrl);
+    if (!blob) return false;
+    const parts = picPath.split("/").filter(Boolean);
+    await writeBlobFileToDir(projectDirHandle, parts, blob);
+    return true;
+  } catch (e) {
+    console.warn("تعذرت كتابة الصورة على القرص داخل مجلد pic/:", e);
+    return false;
+  }
+}
+
+function getImageHistoryList() {
+  try {
+    const raw = localStorage.getItem("bederpos_image_history");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (e) {}
+  return [];
+}
+
+function saveImageHistoryList(list) {
+  let trimmed = Array.isArray(list) ? list.slice(0, 150) : [];
+  try {
+    localStorage.setItem("bederpos_image_history", JSON.stringify(trimmed));
+  } catch (err) {
+    try {
+      trimmed = trimmed.slice(0, 60).map(item => {
+        if (item && item.previewDataUrl && item.previewDataUrl.length > 90000) {
+          const copy = { ...item };
+          delete copy.previewDataUrl;
+          return copy;
+        }
+        return item;
+      });
+      localStorage.setItem("bederpos_image_history", JSON.stringify(trimmed));
+    } catch (e2) {
+      console.warn("تعذر حفظ كامل سجل الصور بسبب مساحة التخزين:", e2);
+    }
+  }
+}
+
+function inferFolderFromPath(url, fallbackFolder) {
+  if (url && typeof url === "string") {
+    const m = url.match(/^pic\/([^\/]+)\//i);
+    if (m && m[1]) return slugifyImageFolder(m[1]);
+  }
+  return fallbackFolder || getActiveImageFolder();
+}
+
 function seedImageHistory() {
-  let history = [];
-  try {
-    const raw = localStorage.getItem("bederpos_image_history");
-    if (raw) history = JSON.parse(raw);
-  } catch (e) {}
+  const activeFolder = getActiveImageFolder();
+  // 1. فهرسة صور أصناف وأقسام المنيو الحالي تلقائياً داخل قسم المطعم النشط
+  syncMenuImagesIntoHistory(false);
+  const history = getImageHistoryList();
+  const specificCount = history.filter(h => h && !h.isGenericPlaceholder).length;
 
-  if (history.length === 0) {
-    // جمع الصور الحالية من المنيو لتأسيس الأرشيف
+  // 2. إذا كان السجل لا يحتوي على صور مخصصة كافية بعد، نضيف عينات غذائية متنوعة داخل الأرشيف المشترك (_shared)
+  if (specificCount < 3) {
     const defaultImages = [
-      { id: "img_1", title: "سوبر زنجر كينج", url: "https://images.unsplash.com/photo-1625813506062-0aeb1d7a094b?auto=format&fit=crop&w=800&q=80" },
-      { id: "img_2", title: "وجبة دجاج بروستد", url: "https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?auto=format&fit=crop&w=800&q=80" },
-      { id: "img_3", title: "أرز ريزو بالدجاج", url: "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80" },
-      { id: "img_4", title: "مولتن كيك", url: "https://images.unsplash.com/photo-1606890737304-57a1ca8a5b62?auto=format&fit=crop&w=800&q=80" },
-      { id: "img_5", title: "مشروبات وصودا", url: "https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=800&q=80" },
-      { id: "img_6", title: "وجبة عائلية", url: "https://images.unsplash.com/photo-1569058242253-92a9c755a0ec?auto=format&fit=crop&w=800&q=80" }
+      { id: "img_seed_1", folder: "_shared", title: "سوبر زنجر كينج", categoryName: "ساندوتشات", keywords: ["زنجر", "برجر", "ساندوتش", "دجاج"], source: "archive", url: "https://images.unsplash.com/photo-1625813506062-0aeb1d7a094b?auto=format&fit=crop&w=800&q=80" },
+      { id: "img_seed_2", folder: "_shared", title: "وجبة دجاج بروستد", categoryName: "وجبات", keywords: ["بروستد", "كرسبي", "دجاج", "فراخ"], source: "archive", url: "https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?auto=format&fit=crop&w=800&q=80" },
+      { id: "img_seed_3", folder: "_shared", title: "أرز ريزو بالدجاج", categoryName: "أرز", keywords: ["ارز", "رز", "ريزو", "دجاج"], source: "archive", url: "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80" },
+      { id: "img_seed_4", folder: "_shared", title: "مولتن كيك شوكولاتة", categoryName: "حلويات", keywords: ["مولتن", "كيك", "حلويات", "شوكولاته"], source: "archive", url: "https://images.unsplash.com/photo-1606890737304-57a1ca8a5b62?auto=format&fit=crop&w=800&q=80" },
+      { id: "img_seed_5", folder: "_shared", title: "مشروبات وصودا باردة", categoryName: "مشروبات", keywords: ["مشروبات", "صودا", "بيبسي", "كولا"], source: "archive", url: "https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=800&q=80" },
+      { id: "img_seed_6", folder: "_shared", title: "مشويات مشكلة على الفحم", categoryName: "مشويات", keywords: ["مشويات", "كفتة", "كباب", "فحم"], source: "archive", url: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80" }
     ];
-    localStorage.setItem("bederpos_image_history", JSON.stringify(defaultImages));
-  }
-}
-
-function recordImageInHistory(url, title = "صورة وجبة") {
-  if (!url) return;
-  let history = [];
-  try {
-    const raw = localStorage.getItem("bederpos_image_history");
-    if (raw) history = JSON.parse(raw);
-  } catch (e) {}
-
-  if (!history.some(item => item.url === url)) {
-    history.unshift({
-      id: "img_" + Date.now(),
-      title: title || "صورة منيو",
-      url: url,
-      date: new Date().toLocaleDateString("ar-EG")
+    const existingUrls = new Set(history.map(h => h.url));
+    let changed = false;
+    defaultImages.forEach(img => {
+      if (!existingUrls.has(img.url)) {
+        history.push(img);
+        existingUrls.add(img.url);
+        changed = true;
+      }
     });
-    if (history.length > 50) history = history.slice(0, 50);
-    localStorage.setItem("bederpos_image_history", JSON.stringify(history));
+    if (changed) saveImageHistoryList(history);
+  }
+  ensureImageFolderRegistered(activeFolder);
+}
+
+// فهرسة جميع صور المنيو الحالي (أصناف وأقسام) داخل قسم المطعم النشط في سجل الصور
+window.syncMenuImagesIntoHistory = function(showFeedback = false) {
+  if (!appConfig) return 0;
+  const activeFolder = getActiveImageFolder();
+  const history = getImageHistoryList();
+  const byUrlAndFolder = new Map();
+  history.forEach((entry) => {
+    if (entry && entry.url) {
+      if (!entry.folder) entry.folder = inferFolderFromPath(entry.url, activeFolder);
+      byUrlAndFolder.set(`${entry.folder}::${entry.url}`, entry);
+      if (entry.folder !== "_shared") ensureImageFolderRegistered(entry.folder);
+    }
+  });
+
+  const catNameById = {};
+  (appConfig.categories || []).forEach((c) => {
+    if (c && c.id) catNameById[c.id] = c.name || "";
+  });
+
+  // كشف الصور الافتراضية العامة المكررة عبر 3 أقسام مختلفة أو أكثر لمنع تلوث الكلمات المفتاحية والمطابقة الخاطئة
+  const urlCategoriesMap = new Map();
+  (appConfig.menuItems || []).forEach((item) => {
+    const url = (item && item.image ? String(item.image).trim() : "");
+    if (!url) return;
+    if (!urlCategoriesMap.has(url)) urlCategoriesMap.set(url, new Set());
+    urlCategoriesMap.get(url).add(item.category || "all");
+  });
+
+  let addedCount = 0;
+
+  (appConfig.menuItems || []).forEach((item, idx) => {
+    const url = (item && item.image ? String(item.image).trim() : "");
+    if (!url) return;
+    const itemFolder = inferFolderFromPath(url, activeFolder);
+    const key = `${itemFolder}::${url}`;
+    const catName = catNameById[item.category] || "";
+    const isGenericMultiCat = (urlCategoriesMap.get(url)?.size || 0) >= 3;
+    const kws = isGenericMultiCat
+      ? []
+      : extractSearchKeywords(`${item.name || ""} ${item.nameEn || ""} ${catName} ${item.description || ""}`);
+
+    if (byUrlAndFolder.has(key)) {
+      const existing = byUrlAndFolder.get(key);
+      if (isGenericMultiCat && existing.source !== "ai-generated" && existing.source !== "uploaded") {
+        existing.isGenericPlaceholder = true;
+      } else if (!existing.isGenericPlaceholder) {
+        const mergedKw = new Set([...(existing.keywords || []), ...kws]);
+        existing.keywords = Array.from(mergedKw);
+        if (item.name && existing.title && !existing.title.includes(item.name)) {
+          existing.altTitles = Array.from(new Set([...(existing.altTitles || []), item.name]));
+        }
+        if (!existing.category && item.category) existing.category = item.category;
+        if (!existing.categoryName && catName) existing.categoryName = catName;
+      }
+    } else {
+      const newEntry = {
+        id: `img_menu_${Date.now()}_${idx}`,
+        folder: itemFolder,
+        path: url,
+        title: isGenericMultiCat ? "صورة افتراضية عامة للمنيو" : (item.name || "صورة صنف"),
+        url,
+        category: isGenericMultiCat ? "" : (item.category || ""),
+        categoryName: isGenericMultiCat ? "" : catName,
+        keywords: kws,
+        isGenericPlaceholder: isGenericMultiCat,
+        source: "menu",
+        date: new Date().toLocaleDateString("ar-EG")
+      };
+      history.push(newEntry);
+      byUrlAndFolder.set(key, newEntry);
+      addedCount++;
+    }
+  });
+
+  (appConfig.categories || []).forEach((cat, idx) => {
+    const url = (cat && cat.image ? String(cat.image).trim() : "");
+    if (!url || cat.id === "all") return;
+    const catFolder = inferFolderFromPath(url, activeFolder);
+    const key = `${catFolder}::${url}`;
+    const kws = extractSearchKeywords(cat.name || "");
+    if (!byUrlAndFolder.has(key)) {
+      const newEntry = {
+        id: `img_cat_${Date.now()}_${idx}`,
+        folder: catFolder,
+        path: url,
+        title: `قسم ${cat.name}`,
+        url,
+        category: cat.id,
+        categoryName: cat.name || "",
+        keywords: kws,
+        source: "menu",
+        date: new Date().toLocaleDateString("ar-EG")
+      };
+      history.push(newEntry);
+      byUrlAndFolder.set(key, newEntry);
+      addedCount++;
+    }
+  });
+
+  saveImageHistoryList(history);
+  if (showFeedback) {
+    renderImageFoldersUI();
+    renderMediaGalleryTab();
+    showToast(
+      addedCount > 0
+        ? `✅ تمت فهرسة ${addedCount} صورة جديدة داخل قسم pic/${activeFolder}/ (الإجمالي: ${history.length} صورة).`
+        : `✅ جميع صور المنيو مفهرسة ومحدّثة بالفعل في قسم pic/${activeFolder}/ (${history.length} صورة).`,
+      "success"
+    );
+  }
+  return addedCount;
+};
+
+function recordImageInHistory(url, title = "صورة وجبة", meta = {}) {
+  const cleanUrl = (url || "").trim();
+  if (!cleanUrl) return;
+  const folder = meta.folder ? slugifyImageFolder(meta.folder) : inferFolderFromPath(cleanUrl, getActiveImageFolder());
+  if (folder && folder !== "_shared") ensureImageFolderRegistered(folder);
+
+  const history = getImageHistoryList();
+  const extraKeywords = Array.isArray(meta.keywords) ? meta.keywords : extractSearchKeywords(`${title} ${meta.categoryName || ""}`);
+
+  const existing = history.find(item => item.url === cleanUrl && (item.folder || folder) === folder);
+  if (existing) {
+    existing.folder = folder;
+    if (meta.path) existing.path = meta.path;
+    if (meta.previewDataUrl) existing.previewDataUrl = meta.previewDataUrl;
+    if (!existing.isGenericPlaceholder || meta.source === "ai-generated" || meta.source === "uploaded") {
+      const mergedKw = new Set([...(existing.keywords || []), ...extraKeywords]);
+      existing.keywords = Array.from(mergedKw);
+      if (title && existing.title !== title) {
+        existing.altTitles = Array.from(new Set([...(existing.altTitles || []), title]));
+      }
+      if (meta.category && !existing.category) existing.category = meta.category;
+      if (meta.categoryName && !existing.categoryName) existing.categoryName = meta.categoryName;
+      if (meta.source === "ai-generated" || meta.source === "uploaded") {
+        existing.source = meta.source;
+        existing.isGenericPlaceholder = false;
+      }
+    }
+    saveImageHistoryList(history);
+    return;
+  }
+
+  history.unshift({
+    id: "img_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+    folder: folder || getActiveImageFolder(),
+    path: meta.path || cleanUrl,
+    title: title || "صورة منيو",
+    url: cleanUrl,
+    previewDataUrl: meta.previewDataUrl || "",
+    category: meta.category || "",
+    categoryName: meta.categoryName || "",
+    keywords: extraKeywords,
+    prompt: meta.prompt || "",
+    source: meta.source || "archive",
+    date: new Date().toLocaleDateString("ar-EG")
+  });
+
+  saveImageHistoryList(history);
+}
+
+// --------------------------------------------------------------------------
+// 1) محرك البحث والمطابقة الدلالية المعزول حسب قسم المطعم أولاً (Folder-Isolated Priority Matcher)
+// --------------------------------------------------------------------------
+function scoreHistoryCandidates(candidates, { nameAr, nameEn, categoryId, categoryName, description }) {
+  const queryNameNorm = normalizeTextForAiMatch(`${nameAr} ${nameEn}`);
+  const queryFullText = `${nameAr} ${nameEn} ${description}`;
+  const queryNameTokens = extractSearchKeywords(`${nameAr} ${nameEn}`);
+  const queryAllTokens = extractSearchKeywords(`${nameAr} ${nameEn} ${description}`);
+  const queryConcepts = detectFoodConcepts(queryFullText);
+  const queryConceptIds = new Set(queryConcepts.map(c => c.id));
+  const normCatName = normalizeTextForAiMatch(categoryName);
+
+  let bestCandidate = null;
+  let bestScore = 0;
+  let bestMatchedConcepts = [];
+
+  candidates.forEach((entry) => {
+    if (!entry || !entry.url || entry.isGenericPlaceholder) return;
+
+    const entryTitleNorm = normalizeTextForAiMatch(entry.title || "");
+    const altTitlesStr = Array.isArray(entry.altTitles) ? entry.altTitles.join(" ") : "";
+    const entryKeywordsStr = Array.isArray(entry.keywords) ? entry.keywords.join(" ") : "";
+    const entryFullText = `${entry.title || ""} ${altTitlesStr} ${entryKeywordsStr} ${entry.categoryName || ""}`;
+    const entryTokens = new Set(extractSearchKeywords(entryFullText));
+    const entryTitleTokens = new Set(extractSearchKeywords(`${entry.title || ""} ${altTitlesStr}`));
+    const entryConcepts = detectFoodConcepts(`${entry.title || ""} ${altTitlesStr} ${entryKeywordsStr}`);
+    const entryConceptIds = new Set(entryConcepts.map(c => c.id));
+
+    let score = 0;
+    const sharedConcepts = [];
+
+    // أ) تطابق تام مع عنوان الصورة المحفوظة
+    if (queryNameNorm && entryTitleNorm && (queryNameNorm === entryTitleNorm || normalizeTextForAiMatch(nameAr) === entryTitleNorm)) {
+      score += 100;
+    } else if (queryNameNorm.length >= 4 && entryTitleNorm.length >= 4 && (entryTitleNorm.includes(queryNameNorm) || queryNameNorm.includes(entryTitleNorm))) {
+      score += 55;
+    }
+
+    // ب) تطابق المفاهيم الغذائية الدلالية
+    queryConceptIds.forEach((cid) => {
+      if (entryConceptIds.has(cid)) {
+        score += 48;
+        sharedConcepts.push(cid);
+      }
+    });
+
+    // ج) تطابق الكلمات المفتاحية المباشرة في اسم الصنف
+    let directNameOverlap = 0;
+    queryNameTokens.forEach((tok) => {
+      if (entryTitleTokens.has(tok)) {
+        score += 30;
+        directNameOverlap++;
+      } else if (entryTokens.has(tok)) {
+        score += 18;
+        directNameOverlap++;
+      }
+    });
+
+    // د) تطابق كلمات الوصف
+    queryAllTokens.forEach((tok) => {
+      if (!queryNameTokens.includes(tok) && entryTokens.has(tok)) {
+        score += 8;
+      }
+    });
+
+    // هـ) منع التطابق الخاطئ بين مفاهيم غذائية مختلفة تماماً
+    if (queryConceptIds.size > 0 && entryConceptIds.size > 0 && sharedConcepts.length === 0 && directNameOverlap === 0) {
+      score -= 30;
+    }
+
+    // و) مكافأة تطابق القسم
+    const sameCategory = (categoryId && categoryId !== "all" && entry.category === categoryId) ||
+      (normCatName && entry.categoryName && normalizeTextForAiMatch(entry.categoryName) === normCatName);
+    if (sameCategory && (score >= 18 || (queryNameTokens.length > 0 && queryNameTokens.some(t => normCatName.includes(t))))) {
+      score += 12;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestCandidate = entry;
+      bestMatchedConcepts = sharedConcepts;
+    }
+  });
+
+  return { bestCandidate, bestScore, bestMatchedConcepts };
+}
+
+function findBestMatchingHistoryImage({ nameAr = "", nameEn = "", categoryId = "", categoryName = "", description = "", targetFolder = "" }) {
+  const history = getImageHistoryList();
+  if (history.length === 0) return { matched: false };
+
+  const activeFolder = targetFolder ? slugifyImageFolder(targetFolder) : getActiveImageFolder();
+  const activeFolderEntries = history.filter(e => e && !e.isGenericPlaceholder && e.folder === activeFolder);
+  const otherFolderEntries = history.filter(e => e && !e.isGenericPlaceholder && e.folder !== activeFolder);
+
+  // الأولوية الأولى: مطابقة الصور المحفوظة داخل قسم المطعم/العميل النشط أولاً
+  const activeRes = scoreHistoryCandidates(activeFolderEntries, { nameAr, nameEn, categoryId, categoryName, description });
+  if (activeRes.bestCandidate && activeRes.bestScore >= 35) {
+    const confidence = Math.min(99, Math.max(65, Math.round(55 + activeRes.bestScore * 0.45)));
+    return {
+      matched: true,
+      matchScope: "active-folder",
+      folder: activeFolder,
+      item: activeRes.bestCandidate,
+      score: activeRes.bestScore,
+      confidence,
+      matchedConcepts: activeRes.bestMatchedConcepts,
+      reason: `تطابق من قسم المطعم النشط (pic/${activeFolder}/): "${activeRes.bestCandidate.title}"`
+    };
+  }
+
+  // الأولوية الثانية: البحث في الأقسام الأخرى / الأرشيف المشترك بعتبة دقة أعلى
+  const otherRes = scoreHistoryCandidates(otherFolderEntries, { nameAr, nameEn, categoryId, categoryName, description });
+  if (otherRes.bestCandidate && otherRes.bestScore >= 42) {
+    const confidence = Math.min(98, Math.max(62, Math.round(52 + otherRes.bestScore * 0.44)));
+    return {
+      matched: true,
+      matchScope: "other-folder",
+      folder: otherRes.bestCandidate.folder || "_shared",
+      item: otherRes.bestCandidate,
+      score: otherRes.bestScore,
+      confidence,
+      matchedConcepts: otherRes.bestMatchedConcepts,
+      reason: `تطابق من الأرشيف العام (${otherRes.bestCandidate.folder || "_shared"}): "${otherRes.bestCandidate.title}"`
+    };
+  }
+
+  return { matched: false };
+}
+
+// --------------------------------------------------------------------------
+// 2) محرك التوليد التلقائي بالـ AI والحفظ في مجلد المطعم pic/<folder>/<file>
+// --------------------------------------------------------------------------
+function buildAiFoodImagePrompt({ nameAr = "", nameEn = "", categoryName = "", description = "" }) {
+  const concepts = detectFoodConcepts(`${nameAr} ${nameEn} ${categoryName} ${description}`);
+  const conceptVisuals = concepts.slice(0, 2).map(c => c.en).join(", ");
+  const cleanEn = (nameEn || "").trim();
+
+  if (conceptVisuals) {
+    return `Professional gourmet restaurant food photography of ${cleanEn ? cleanEn + ", " : ""}${conceptVisuals}, plated elegantly on ceramic dish, appetizing warm studio lighting, shallow depth of field, ultra realistic, 4k`;
+  }
+  if (cleanEn) {
+    return `Professional gourmet restaurant food photography of ${cleanEn}, appetizing dish plated elegantly, warm studio lighting, shallow depth of field, high detail, 4k`;
+  }
+  return `Professional gourmet Middle Eastern restaurant dish photography inspired by ${nameAr} ${categoryName}, appetizing plated meal, warm studio lighting, ultra realistic, 4k`;
+}
+
+// رسم صورة استوديو غذائية أنيقة عبر Canvas كبديل فوري آمن في حالة عدم توفر الإنترنت
+function renderOfflineAiDishCanvas(nameAr, nameEn, categoryName, concepts) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 600;
+  canvas.height = 450;
+  const ctx = canvas.getContext("2d");
+
+  const primary = (appConfig && appConfig.theme && appConfig.theme.primaryColor) || "#ea580c";
+  const secondary = (appConfig && appConfig.theme && appConfig.theme.secondaryColor) || "#f59e0b";
+
+  const bgGrad = ctx.createRadialGradient(300, 190, 30, 300, 225, 380);
+  bgGrad.addColorStop(0, "#2a1f18");
+  bgGrad.addColorStop(0.65, "#15110e");
+  bgGrad.addColorStop(1, "#0b0908");
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, 600, 450);
+
+  const glowGrad = ctx.createRadialGradient(300, 185, 10, 300, 185, 145);
+  glowGrad.addColorStop(0, primary + "55");
+  glowGrad.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = glowGrad;
+  ctx.beginPath();
+  ctx.arc(300, 185, 145, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#1f1b18";
+  ctx.strokeStyle = secondary;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(300, 185, 105, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(255,255,255,0.14)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(300, 185, 86, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const icon = (concepts && concepts[0] && concepts[0].icon) ? concepts[0].icon : "🍽️";
+  ctx.font = "76px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(icon, 300, 190);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 28px Cairo, Tahoma, Arial, sans-serif";
+  ctx.fillText((nameAr || "وجبة مميزة").slice(0, 28), 300, 336);
+
+  if (nameEn || categoryName) {
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "600 17px Cairo, Tahoma, Arial, sans-serif";
+    ctx.fillText((nameEn || categoryName).slice(0, 36), 300, 372);
+  }
+
+  ctx.fillStyle = primary;
+  ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(220, 398, 160, 28, 14) : ctx.rect(220, 398, 160, 28);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "700 13px Cairo, Tahoma, Arial, sans-serif";
+  ctx.fillText("✨ AI Dish Studio", 300, 413);
+
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
+
+function loadRemoteAiImageWithFallback(remoteUrl, fallbackFn, timeoutMs = 8000) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(val);
+    };
+
+    const timer = setTimeout(() => finish(fallbackFn()), timeoutMs);
+
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = function() {
+      try {
+        const canvas = document.createElement("canvas");
+        const maxDim = 600;
+        let w = img.naturalWidth || 600;
+        let h = img.naturalHeight || 450;
+        if (w > maxDim) {
+          h = Math.round((h * maxDim) / w);
+          w = maxDim;
+        }
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+        finish(dataUrl);
+      } catch (corsErr) {
+        finish(remoteUrl);
+      }
+    };
+    img.onerror = function() {
+      finish(fallbackFn());
+    };
+    img.src = remoteUrl;
+  });
+}
+
+async function generateAiDishImage({ nameAr = "", nameEn = "", categoryId = "", categoryName = "", description = "" }) {
+  const activeFolder = getActiveImageFolder();
+  const prompt = buildAiFoodImagePrompt({ nameAr, nameEn, categoryName, description });
+  const concepts = detectFoodConcepts(`${nameAr} ${nameEn} ${categoryName} ${description}`);
+  const seed = Math.floor(10000 + Math.random() * 899999);
+  const aiRemoteUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=640&height=480&nologo=true&seed=${seed}`;
+
+  const rawGenerated = await loadRemoteAiImageWithFallback(
+    aiRemoteUrl,
+    () => renderOfflineAiDishCanvas(nameAr, nameEn, categoryName, concepts),
+    7500
+  );
+
+  // بناء مسار منظم بصيغة pic/<اسم_القسم>/<اسم_الملف>.jpg وحفظ المعاينة والملف محلياً
+  const fileName = buildPicFileName(nameEn || nameAr || "ai-dish", "jpg");
+  const picPath = buildPicRelativePath(activeFolder, fileName);
+  const hasLocalDataUrl = typeof rawGenerated === "string" && rawGenerated.startsWith("data:image");
+
+  let canonicalUrl = rawGenerated;
+  let savedToDisk = false;
+  if (hasLocalDataUrl) {
+    canonicalUrl = picPath;
+    saveLocalPicCache(picPath, rawGenerated);
+    savedToDisk = await persistImageToFolderDiskIfLinked(picPath, rawGenerated);
+  }
+
+  // حفظ الصورة المولّدة تلقائياً في سجل الصور تحت قسم المطعم النشط لإعادة استخدامها مستقبلاً
+  recordImageInHistory(canonicalUrl, nameAr || nameEn || "صورة AI", {
+    folder: activeFolder,
+    path: canonicalUrl,
+    previewDataUrl: hasLocalDataUrl ? rawGenerated : "",
+    category: categoryId,
+    categoryName,
+    keywords: extractSearchKeywords(`${nameAr} ${nameEn} ${categoryName} ${description}`),
+    prompt,
+    source: "ai-generated"
+  });
+  renderImageFoldersUI();
+  renderMediaGalleryTab();
+
+  return {
+    url: canonicalUrl,
+    path: canonicalUrl,
+    folder: activeFolder,
+    savedToDisk,
+    source: "ai-generated",
+    prompt
+  };
+}
+
+// المنسّق الذكي الموحد: يفحص قسم المطعم النشط أولاً، ثم باقي الأرشيف، ولا يولّد بالـ AI إلا عند عدم وجود مطابقة
+async function resolveSmartItemImage({ nameAr = "", nameEn = "", categoryId = "", categoryName = "", description = "", forceGenerate = false }) {
+  if (!forceGenerate) {
+    const match = findBestMatchingHistoryImage({ nameAr, nameEn, categoryId, categoryName, description });
+    if (match.matched && match.item) {
+      return {
+        url: match.item.url,
+        source: "archive",
+        matchScope: match.matchScope,
+        folder: match.folder,
+        matchTitle: match.item.title,
+        confidence: match.confidence,
+        reason: match.reason
+      };
+    }
+  }
+  return await generateAiDishImage({ nameAr, nameEn, categoryId, categoryName, description });
+}
+
+// --------------------------------------------------------------------------
+// 3) محرك تقدير وقت التجهيز بالذكاء الاصطناعي (AI Prep-Time Estimator)
+// --------------------------------------------------------------------------
+function estimatePrepTimeWithAI({ nameAr = "", nameEn = "", categoryName = "", description = "", hasSizes = false, sizes = [] }) {
+  const fullText = `${nameAr} ${nameEn} ${categoryName} ${description}`;
+  const norm = normalizeTextForAiMatch(fullText);
+  const concepts = detectFoodConcepts(fullText);
+
+  let minT = 12;
+  let maxT = 18;
+  let reason = "تقدير قياسي لوجبة مطعم طازجة";
+
+  if (concepts.length > 0) {
+    // إذا كان الصنف سوشي صراحةً نأخذ وقت السوشي بدل الشواء البحري، وإلا نأخذ أطول وقت طهي بين المكونات لضمان دقة المطبخ
+    const sushiConcept = concepts.find(c => c.id === "sushi");
+    const chosen = sushiConcept || concepts.reduce((acc, cur) => (cur.prepMax > acc.prepMax ? cur : acc), concepts[0]);
+    minT = chosen.prepMin;
+    maxT = chosen.prepMax;
+    reason = `بناءً على نوع الصنف وطريقة التحضير (${categoryName || nameAr})`;
+  } else if (/مشوي|فحم|شوايه|grill|bbq/.test(norm)) {
+    minT = 20; maxT = 28; reason = "تقدير لأصناف المشويات على الفحم";
+  } else if (/طاجن|فرن|مخبوز|oven|baked/.test(norm)) {
+    minT = 25; maxT = 35; reason = "تقدير لأصناف الفرن والطواجن";
+  } else if (/مشروب|عصير|قهوه|شاي|بارد|drink|juice|coffee/.test(norm)) {
+    minT = 4; maxT = 7; reason = "تقدير سريع للمشروبات";
+  } else if (/سلطه|مقبلات|صوص|salad|dip/.test(norm)) {
+    minT = 5; maxT = 8; reason = "تقدير سريع للسلطات والمقبلات";
+  } else if (/حلو|حلويات|كيك|dessert|sweet/.test(norm)) {
+    minT = 8; maxT = 12; reason = "تقدير للحلويات";
+  }
+
+  // تعديل إضافي للكميات الكبيرة أو الوجبات العائلية أو الصواني أو الكيلو
+  const sizesText = hasSizes && Array.isArray(sizes) ? sizes.map(s => s.name || "").join(" ") : "";
+  const bulkNorm = normalizeTextForAiMatch(`${fullText} ${sizesText}`);
+  if (/عائلي|صينيه|سرفيس|كيلو|مشكل|وليمه|family|platter|kilo|tray/.test(bulkNorm) && minT >= 12) {
+    minT += 5;
+    maxT += 8;
+    reason += " مع مراعاة الحجم العائلي/الكبير";
+  }
+
+  return {
+    prepTime: `${minT}-${maxT} دقيقة`,
+    minMinutes: minT,
+    maxMinutes: maxT,
+    reason
+  };
+}
+
+// --------------------------------------------------------------------------
+// 4) دوال الواجهة التفاعلية داخل نافذة إضافة/تعديل الصنف (Modal AI Actions)
+// --------------------------------------------------------------------------
+function showAiImageStatusBanner(message, mode = "from-archive") {
+  const box = document.getElementById("aiImageStatusBox");
+  const textEl = document.getElementById("aiImageStatusText");
+  if (!box || !textEl) return;
+  box.className = `ai-status-banner ${mode}`;
+  textEl.innerHTML = message;
+  box.style.display = "flex";
+}
+
+function hideAiImageStatusBanner() {
+  const box = document.getElementById("aiImageStatusBox");
+  if (box) box.style.display = "none";
+}
+
+window.smartResolveItemModalImage = async function(forceGenerate = false) {
+  const nameAr = getInputValue("itemModalNameAr").trim();
+  const nameEn = getInputValue("itemModalNameEn").trim();
+  const categoryId = getInputValue("modalItemCategory") || "all";
+  const description = getInputValue("itemModalDescription").trim();
+
+  if (!nameAr && !nameEn) {
+    showToast("يرجى كتابة اسم الصنف أولاً ليتمكن النظام من مطابقة الأرشيف أو التوليد بالـ AI", "error");
+    const nameInput = document.getElementById("itemModalNameAr");
+    if (nameInput) nameInput.focus();
+    return;
+  }
+
+  const activeFolder = getActiveImageFolder();
+  const catObj = (appConfig.categories || []).find(c => c.id === categoryId);
+  const categoryName = catObj ? catObj.name : "";
+  const btn = document.getElementById("aiSmartImageBtn");
+
+  if (btn) btn.disabled = true;
+  showAiImageStatusBanner(
+    forceGenerate
+      ? `<i class="fa-solid fa-spinner fa-spin"></i> جاري توليد صورة جديدة بالذكاء الاصطناعي وحفظها في <code>pic/${escapeHtml(activeFolder)}/</code>...`
+      : `<i class="fa-solid fa-spinner fa-spin"></i> جاري فحص صور قسم المطعم (<code>pic/${escapeHtml(activeFolder)}/</code>) أولاً ثم باقي الأرشيف...`,
+    "is-loading"
+  );
+
+  try {
+    const result = await resolveSmartItemImage({
+      nameAr,
+      nameEn,
+      categoryId,
+      categoryName,
+      description,
+      forceGenerate
+    });
+
+    setInputValue("itemModalImage", result.url);
+    updateItemModalImagePreview();
+
+    if (result.source === "archive") {
+      const scopeLabel = result.matchScope === "active-folder"
+        ? `من قسم المطعم النشط (<code>pic/${escapeHtml(result.folder || activeFolder)}/</code>)`
+        : `من الأرشيف العام (<code>${escapeHtml(result.folder || "_shared")}</code>)`;
+      showAiImageStatusBanner(
+        `<i class="fa-solid fa-circle-check" style="color:#34d399;"></i> <strong>تم اختيار صورة مطابقة ${scopeLabel}</strong> — "${escapeHtml(result.matchTitle)}" (نسبة التطابق: ${result.confidence}%). يمكنك استبدالها أو إعادة التوليد بالـ AI من الأزرار أدناه.`,
+        "from-archive"
+      );
+      showToast(`🖼️ تم اختيار صورة مطابقة من الأرشيف المحفوظ ("${result.matchTitle}")`, "success", 5000);
+    } else {
+      const diskNote = result.savedToDisk
+        ? `وحُفظ الملف فعلياً على القرص في <code>${escapeHtml(result.url)}</code>`
+        : `بمسار <code>${escapeHtml(result.url)}</code> (يمكنك تنزيلها للمجلد أو ربط مجلد المشروع للحفظ المباشر)`;
+      showAiImageStatusBanner(
+        `<i class="fa-solid fa-wand-magic-sparkles" style="color:#c4b5fd;"></i> <strong>${forceGenerate ? "تم إعادة توليد صورة جديدة بالـ AI" : "لم توجد مطابقة — تم توليد صورة جديدة بالـ AI"}</strong> ${diskNote} وأُضيفت تلقائياً لسجل صور القسم.`,
+        "from-ai"
+      );
+      showToast(`✨ تم توليد صورة جديدة بالـ AI وحفظها في قسم pic/${activeFolder}/!`, "success", 5000);
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+window.estimateCurrentItemPrepTime = function() {
+  const nameAr = getInputValue("itemModalNameAr").trim();
+  const nameEn = getInputValue("itemModalNameEn").trim();
+  const categoryId = getInputValue("modalItemCategory") || "all";
+  const description = getInputValue("itemModalDescription").trim();
+  const hasSizes = document.getElementById("itemModalHasSizes")?.checked || false;
+
+  if (!nameAr && !nameEn) {
+    showToast("يرجى كتابة اسم الصنف أولاً لتقدير وقت التجهيز بدقة", "error");
+    return;
+  }
+
+  const catObj = (appConfig.categories || []).find(c => c.id === categoryId);
+  const categoryName = catObj ? catObj.name : "";
+  const est = estimatePrepTimeWithAI({
+    nameAr,
+    nameEn,
+    categoryName,
+    description,
+    hasSizes,
+    sizes: currentSizes
+  });
+
+  setInputValue("itemModalPrepTime", est.prepTime);
+  currentItemPrepTimeIsManual = false;
+  updatePrepTimeModeHint();
+  showToast(`⏱️ قدّر الـ AI وقت التجهيز تلقائياً: ${est.prepTime} (${est.reason})`, "info", 4500);
+};
+
+// تنزيل ملف الصورة منظماً باسمه لوضعه داخل مجلد pic/<اسم_القسم>/
+window.downloadHistoryImageFile = function(imgId) {
+  const history = getImageHistoryList();
+  const found = history.find(h => h.id === imgId);
+  if (!found) return;
+  triggerPicFileDownload(found.url, found.previewDataUrl, found.folder || getActiveImageFolder(), found.title);
+};
+
+window.downloadCurrentItemModalImage = function() {
+  const rawPath = getInputValue("itemModalImage").trim();
+  if (!rawPath) {
+    showToast("لا توجد صورة حالية لتنزيلها", "info");
+    return;
+  }
+  const title = getInputValue("itemModalNameAr").trim() || "dish";
+  const cached = getLocalPicCache(rawPath);
+  triggerPicFileDownload(rawPath, cached, getActiveImageFolder(), title);
+};
+
+function triggerPicFileDownload(picPath, dataUrl, folderSlug, title) {
+  const folder = inferFolderFromPath(picPath, folderSlug || getActiveImageFolder());
+  const fileName = (picPath && picPath.startsWith("pic/"))
+    ? picPath.split("/").pop()
+    : buildPicFileName(title || "dish", "jpg");
+  const resolvedData = dataUrl || getLocalPicCache(picPath) || (picPath && picPath.startsWith("data:image") ? picPath : "");
+
+  if (resolvedData && resolvedData.startsWith("data:image")) {
+    const blob = dataUrlToBlob(resolvedData);
+    if (blob) {
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(objUrl);
+      showToast(`⬇️ تم تنزيل "${fileName}" — ضعه داخل المجلد: pic/${folder}/${fileName}`, "success", 6500);
+      return;
+    }
+  }
+  if (picPath && /^https?:\/\//i.test(picPath)) {
+    window.open(picPath, "_blank");
+    showToast(`تم فتح الصورة — يمكنك حفظها داخل pic/${folder}/${fileName}`, "info", 5000);
+  } else {
+    showToast("هذه الصورة مرتبطة بمسار محلي على القرص مباشرةً.", "info");
   }
 }
 
-// ضغط ورفع الصور محلياً بواسطة Canvas لتقليل الحجم
+// تصدير دوال المحرك عالمياً للاستخدام والاختبار المباشر
+window.slugifyImageFolder = slugifyImageFolder;
+window.getActiveImageFolder = getActiveImageFolder;
+window.getImageFoldersList = getImageFoldersList;
+window.findBestMatchingHistoryImage = findBestMatchingHistoryImage;
+window.resolveSmartItemImage = resolveSmartItemImage;
+window.estimatePrepTimeWithAI = estimatePrepTimeWithAI;
+
+// ضغط ورفع الصور محلياً وحفظها بمسار pic/<القسم_النشط>/<اسم_الملف>.jpg مع الكتابة المباشرة للقرص عند ربط المجلد
 window.compressAndUploadImage = function(file, targetFieldId) {
   if (!file) return;
 
   const reader = new FileReader();
   reader.onload = function(e) {
     const img = new Image();
-    img.onload = function() {
+    img.onload = async function() {
       const canvas = document.createElement("canvas");
       let width = img.width;
       let height = img.height;
-      const maxDim = 600; // الحد الأقصى للأبعاد 600 بكسل للجوال والويب السريع
+      const maxDim = 600;
 
       if (width > height) {
         if (width > maxDim) {
@@ -2724,27 +4515,157 @@ window.compressAndUploadImage = function(file, targetFieldId) {
       ctx.drawImage(img, 0, 0, width, height);
 
       const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.82);
+      const activeFolder = getActiveImageFolder();
+      const itemTitle = targetFieldId === "itemModalImage"
+        ? (getInputValue("itemModalNameAr").trim() || file.name.replace(/\.[^/.]+$/, ""))
+        : (targetFieldId === "catModalImage"
+            ? (getInputValue("catModalName").trim() || file.name.replace(/\.[^/.]+$/, ""))
+            : file.name.replace(/\.[^/.]+$/, ""));
+
+      const fileName = buildPicFileName(itemTitle || "image", "jpg");
+      const picPath = buildPicRelativePath(activeFolder, fileName);
+
+      // حفظ في ذاكرة المعاينة المحلية + الكتابة المباشرة في pic/<folder>/<file> إذا كان مجلد المشروع مربوطاً
+      saveLocalPicCache(picPath, compressedDataUrl);
+      const savedOnDisk = await persistImageToFolderDiskIfLinked(picPath, compressedDataUrl);
 
       const targetInput = document.getElementById(targetFieldId);
       if (targetInput) {
-        targetInput.value = compressedDataUrl;
-        if (targetFieldId === "itemModalImage") updateItemModalImagePreview();
+        targetInput.value = picPath;
+        if (targetFieldId === "itemModalImage") {
+          hideAiImageStatusBanner();
+          updateItemModalImagePreview();
+        }
         if (targetFieldId === "catModalImage") updateCatModalImagePreview();
         if (targetFieldId === "genLogoUrl") updateLogoPreview();
       }
 
-      recordImageInHistory(compressedDataUrl, file.name.replace(/\.[^/.]+$/, ""));
-      showToast("🎉 تم رفع وضغط الصورة بنجاح وحفظها في الأرشيف!", "success");
+      recordImageInHistory(picPath, itemTitle, {
+        folder: activeFolder,
+        path: picPath,
+        previewDataUrl: compressedDataUrl,
+        source: "uploaded"
+      });
+      renderImageFoldersUI();
+      renderMediaGalleryTab();
+      renderGalleryGrid();
+
+      showToast(
+        savedOnDisk
+          ? `🎉 تم رفع الصورة وحفظها مباشرة على القرص في المسار: ${picPath}`
+          : `🎉 تم تجهيز الصورة بمسار ${picPath} وحفظها في أرشيف القسم! (اربط مجلد المشروع أو نزّلها للمجلد)`,
+        "success",
+        6000
+      );
     };
     img.src = e.target.result;
   };
   reader.readAsDataURL(file);
 };
 
+// تحديث واجهة أقسام/مجلدات الصور في تبويب الأرشيف والمودالات
+function renderImageFoldersUI() {
+  const activeFolder = getActiveImageFolder();
+  const folders = getImageFoldersList();
+  const history = getImageHistoryList();
+
+  // عدّ الصور لكل قسم
+  const counts = {};
+  history.forEach(h => {
+    const f = h.folder || activeFolder;
+    counts[f] = (counts[f] || 0) + 1;
+  });
+
+  // 1. القائمة المنسدلة للقسم النشط
+  const activeSelect = document.getElementById("activeImageFolderSelect");
+  if (activeSelect) {
+    activeSelect.innerHTML = folders.map(f =>
+      `<option value="${escapeHtml(f)}" ${f === activeFolder ? "selected" : ""}>pic/${escapeHtml(f)}/ (${counts[f] || 0})</option>`
+    ).join("");
+  }
+
+  // 2. شارة المسار النشط
+  const pathPill = document.getElementById("activeImageFolderPathPill");
+  if (pathPill) {
+    pathPill.innerHTML = `<i class="fa-solid fa-folder-tree"></i> pic/${escapeHtml(activeFolder)}/`;
+  }
+
+  // 3. حقل القسم في تبويب البيانات العامة + شارة نافذة الصنف
+  const genFolderInput = document.getElementById("genImageFolder");
+  if (genFolderInput && document.activeElement !== genFolderInput) {
+    genFolderInput.value = activeFolder;
+  }
+  const modalFolderBadge = document.getElementById("itemModalActiveFolderBadge");
+  if (modalFolderBadge) {
+    modalFolderBadge.textContent = `(القسم النشط: pic/${activeFolder}/)`;
+  }
+
+  // 4. أزرار تصفية الأقسام في تبويب الأرشيف
+  const pillsContainer = document.getElementById("imageFolderPills");
+  if (pillsContainer) {
+    let pillsHtml = `
+      <button type="button" class="folder-chip-btn ${activeGalleryFilterFolder === "__active__" ? "active" : ""}" onclick="setGalleryFolderFilter('__active__')">
+        <i class="fa-solid fa-star" style="color:#fbbf24;"></i>
+        <span>القسم النشط (pic/${escapeHtml(activeFolder)})</span>
+        <span class="folder-chip-count">${counts[activeFolder] || 0}</span>
+      </button>
+      <button type="button" class="folder-chip-btn ${activeGalleryFilterFolder === "__all__" ? "active" : ""}" onclick="setGalleryFolderFilter('__all__')">
+        <i class="fa-solid fa-layer-group"></i>
+        <span>جميع الأقسام</span>
+        <span class="folder-chip-count">${history.length}</span>
+      </button>
+    `;
+    folders.filter(f => f !== activeFolder).forEach(f => {
+      pillsHtml += `
+        <button type="button" class="folder-chip-btn ${activeGalleryFilterFolder === f ? "active" : ""}" onclick="setGalleryFolderFilter('${escapeHtml(f)}')">
+          <i class="fa-solid fa-folder"></i>
+          <span>pic/${escapeHtml(f)}</span>
+          <span class="folder-chip-count">${counts[f] || 0}</span>
+        </button>
+      `;
+    });
+    if (counts["_shared"]) {
+      pillsHtml += `
+        <button type="button" class="folder-chip-btn ${activeGalleryFilterFolder === "_shared" ? "active" : ""}" onclick="setGalleryFolderFilter('_shared')">
+          <i class="fa-solid fa-globe"></i>
+          <span>الأرشيف المشترك</span>
+          <span class="folder-chip-count">${counts["_shared"]}</span>
+        </button>
+      `;
+    }
+    pillsContainer.innerHTML = pillsHtml;
+  }
+
+  // 5. قائمة تصفية القسم داخل مودال اختيار الصور
+  const modalSelect = document.getElementById("modalGalleryFolderFilter");
+  if (modalSelect) {
+    const prevVal = modalSelect.value || "__active__";
+    let opts = `<option value="__active__">القسم النشط: pic/${escapeHtml(activeFolder)}/ (${counts[activeFolder] || 0})</option>`;
+    opts += `<option value="__all__">جميع الأقسام (${history.length})</option>`;
+    folders.filter(f => f !== activeFolder).forEach(f => {
+      opts += `<option value="${escapeHtml(f)}">pic/${escapeHtml(f)}/ (${counts[f] || 0})</option>`;
+    });
+    if (counts["_shared"]) {
+      opts += `<option value="_shared">الأرشيف المشترك (${counts["_shared"]})</option>`;
+    }
+    modalSelect.innerHTML = opts;
+    if (Array.from(modalSelect.options).some(o => o.value === prevVal)) {
+      modalSelect.value = prevVal;
+    }
+  }
+}
+
+window.setGalleryFolderFilter = function(folderVal) {
+  activeGalleryFilterFolder = folderVal || "__active__";
+  renderImageFoldersUI();
+  renderMediaGalleryTab();
+};
+
 window.openImageGalleryModal = function(targetFieldId = null) {
   imageTargetInputId = targetFieldId;
   const modal = document.getElementById("imageGalleryModal");
   if (!modal) return;
+  renderImageFoldersUI();
   renderGalleryGrid();
   modal.classList.add("active");
 };
@@ -2755,92 +4676,139 @@ window.closeImageGalleryModal = function() {
   imageTargetInputId = null;
 };
 
+function getGallerySourceBadgeHtml(source) {
+  if (source === "ai-generated") return `<span class="gallery-source-badge is-ai">✨ AI</span>`;
+  if (source === "uploaded") return `<span class="gallery-source-badge is-uploaded">⬆️ مرفوعة</span>`;
+  return `<span class="gallery-source-badge is-archive">📁 أرشيف</span>`;
+}
+
+function getGalleryFolderBadgeHtml(folder) {
+  const label = folder === "_shared" ? "مشترك" : (folder || getActiveImageFolder());
+  return `<span class="gallery-folder-badge" title="قسم الصور: ${escapeHtml(label)}">${escapeHtml(label)}</span>`;
+}
+
 function renderGalleryGrid(filterQuery = "") {
   const container = document.getElementById("galleryGridContainer");
   if (!container) return;
 
-  let history = [];
-  try {
-    const raw = localStorage.getItem("bederpos_image_history");
-    if (raw) history = JSON.parse(raw);
-  } catch (e) {}
+  const activeFolder = getActiveImageFolder();
+  const modalFilter = document.getElementById("modalGalleryFolderFilter")?.value || "__active__";
+  let history = getImageHistoryList();
+
+  if (modalFilter === "__active__") {
+    history = history.filter(h => (h.folder || activeFolder) === activeFolder);
+  } else if (modalFilter !== "__all__") {
+    history = history.filter(h => (h.folder || activeFolder) === modalFilter);
+  }
 
   if (filterQuery) {
-    history = history.filter(h => (h.title || "").toLowerCase().includes(filterQuery.toLowerCase()));
+    const qNorm = normalizeTextForAiMatch(filterQuery);
+    history = history.filter(h => {
+      const hay = normalizeTextForAiMatch(`${h.title || ""} ${(h.keywords || []).join(" ")} ${h.categoryName || ""} ${h.folder || ""}`);
+      return hay.includes(qNorm);
+    });
   }
 
   if (history.length === 0) {
-    container.innerHTML = `<div style="grid-column: 1 / -1; text-align:center; padding:2rem; color:var(--text-muted);">لا توجد صور مطابقة في الأرشيف.</div>`;
+    container.innerHTML = `<div style="grid-column: 1 / -1; text-align:center; padding:2rem; color:var(--text-muted);">لا توجد صور في هذا القسم حالياً — يمكنك رفع صورة جديدة أو التبديل إلى "جميع الأقسام".</div>`;
     return;
   }
 
-  container.innerHTML = history.map(item => `
-    <div class="image-gallery-card" onclick="selectImageFromGallery('${item.url}')" title="${escapeHtml(item.title)} - اضغط لاختيار الصورة">
-      <img src="${item.url}" alt="${escapeHtml(item.title)}">
-      <div class="image-gallery-overlay">
-        <span style="font-size:0.75rem; color:#fff; font-weight:800;"><i class="fa-solid fa-check"></i> اختيار</span>
+  container.innerHTML = history.map(item => {
+    const previewSrc = resolveAdminImagePreviewSrc(item.url);
+    return `
+      <div class="image-gallery-card" onclick="selectImageFromGalleryById('${item.id}')" title="${escapeHtml(item.title)} (${escapeHtml(item.url)}) - اضغط لاختيار الصورة">
+        ${getGallerySourceBadgeHtml(item.source)}
+        ${getGalleryFolderBadgeHtml(item.folder)}
+        <img src="${previewSrc}" alt="${escapeHtml(item.title)}">
+        <div class="image-gallery-overlay">
+          <span style="font-size:0.75rem; color:#fff; font-weight:800;"><i class="fa-solid fa-check"></i> اختيار</span>
+        </div>
+        <div style="position:absolute; bottom:0; left:0; right:0; background:rgba(0,0,0,0.72); font-size:0.68rem; color:#fff; padding:2px 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+          ${escapeHtml(item.title)}
+        </div>
+        <button type="button" class="image-gallery-delete-btn" onclick="event.stopPropagation(); deleteImageFromGallery('${item.id}')" title="حذف من الأرشيف">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
       </div>
-      <button type="button" class="image-gallery-delete-btn" onclick="event.stopPropagation(); deleteImageFromGallery('${item.id}')" title="حذف من الأرشيف">
-        <i class="fa-solid fa-xmark"></i>
-      </button>
-    </div>
-  `).join("");
+    `;
+  }).join("");
 }
 
-window.selectImageFromGallery = function(url) {
+window.selectImageFromGalleryById = function(imgId) {
+  const history = getImageHistoryList();
+  const found = history.find(h => h.id === imgId);
+  if (found && found.url) {
+    window.selectImageFromGallery(found.url, found.title);
+  }
+};
+
+window.selectImageFromGallery = function(url, title = "") {
   if (imageTargetInputId) {
     const input = document.getElementById(imageTargetInputId);
     if (input) {
       input.value = url;
-      if (imageTargetInputId === "itemModalImage") updateItemModalImagePreview();
+      if (imageTargetInputId === "itemModalImage") {
+        hideAiImageStatusBanner();
+        updateItemModalImagePreview();
+      }
       if (imageTargetInputId === "catModalImage") updateCatModalImagePreview();
       if (imageTargetInputId === "genLogoUrl") updateLogoPreview();
     }
-    showToast("تم اختيار الصورة بنجاح وتطبيقها في الحقل!", "success");
+    showToast(title ? `تم اختيار الصورة "${title}" من الأرشيف بنجاح!` : "تم اختيار الصورة بنجاح وتطبيقها في الحقل!", "success");
   }
   closeImageGalleryModal();
 };
 
 window.deleteImageFromGallery = function(imgId) {
-  let history = [];
-  try {
-    const raw = localStorage.getItem("bederpos_image_history");
-    if (raw) history = JSON.parse(raw);
-  } catch (e) {}
-
-  history = history.filter(h => h.id !== imgId);
-  localStorage.setItem("bederpos_image_history", JSON.stringify(history));
+  const history = getImageHistoryList().filter(h => h.id !== imgId);
+  saveImageHistoryList(history);
+  renderImageFoldersUI();
   renderGalleryGrid();
   renderMediaGalleryTab();
 };
 
 function renderMediaGalleryTab() {
+  renderImageFoldersUI();
   const container = document.getElementById("mediaGalleryTabGrid");
+  const countBadge = document.getElementById("galleryTotalCountBadge");
+  const activeFolder = getActiveImageFolder();
+  const fullHistory = getImageHistoryList();
+
+  let filtered = fullHistory;
+  if (activeGalleryFilterFolder === "__active__") {
+    filtered = fullHistory.filter(h => (h.folder || activeFolder) === activeFolder);
+  } else if (activeGalleryFilterFolder !== "__all__") {
+    filtered = fullHistory.filter(h => (h.folder || activeFolder) === activeGalleryFilterFolder);
+  }
+
+  if (countBadge) {
+    countBadge.textContent = `${filtered.length} من ${fullHistory.length} صورة`;
+  }
   if (!container) return;
 
-  let history = [];
-  try {
-    const raw = localStorage.getItem("bederpos_image_history");
-    if (raw) history = JSON.parse(raw);
-  } catch (e) {}
-
-  if (history.length === 0) {
-    container.innerHTML = `<div style="grid-column: 1 / -1; text-align:center; padding:3rem; color:var(--text-muted);">لا توجد صور في مكتبة الوسائط حالياً.</div>`;
+  if (filtered.length === 0) {
+    container.innerHTML = `<div style="grid-column: 1 / -1; text-align:center; padding:3rem; color:var(--text-muted);">لا توجد صور محفوظة في قسم <code>pic/${escapeHtml(activeGalleryFilterFolder === "__active__" ? activeFolder : activeGalleryFilterFolder)}/</code> بعد. ارفع صورة أو ولّدها بالـ AI لتُحفظ هنا تلقائياً.</div>`;
     return;
   }
 
-  container.innerHTML = history.map(item => `
-    <div class="image-gallery-card" style="aspect-ratio:1;">
-      <img src="${item.url}" alt="${escapeHtml(item.title)}">
-      <div class="image-gallery-overlay">
-        <a href="${item.url}" target="_blank" class="btn-icon" style="color:#fff;" title="معاينة بالحجم الكامل"><i class="fa-solid fa-eye"></i></a>
-        <button type="button" class="btn-icon danger" onclick="deleteImageFromGallery('${item.id}')" title="حذف من المكتبة"><i class="fa-solid fa-trash-can"></i></button>
+  container.innerHTML = filtered.map(item => {
+    const previewSrc = resolveAdminImagePreviewSrc(item.url);
+    return `
+      <div class="image-gallery-card" style="aspect-ratio:1;" title="${escapeHtml(item.title)} — ${escapeHtml(item.url)}">
+        ${getGallerySourceBadgeHtml(item.source)}
+        ${getGalleryFolderBadgeHtml(item.folder)}
+        <img src="${previewSrc}" alt="${escapeHtml(item.title)}">
+        <div class="image-gallery-overlay">
+          <button type="button" class="btn-icon" style="color:#38bdf8;" onclick="downloadHistoryImageFile('${item.id}')" title="تنزيل الملف لوضعه في ${escapeHtml(item.url)}"><i class="fa-solid fa-download"></i></button>
+          <button type="button" class="btn-icon danger" onclick="deleteImageFromGallery('${item.id}')" title="حذف من المكتبة"><i class="fa-solid fa-trash-can"></i></button>
+        </div>
+        <div style="position:absolute; bottom:0; left:0; right:0; background:rgba(0,0,0,0.75); font-size:0.68rem; color:#fff; padding:3px 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+          ${escapeHtml(item.title)}
+        </div>
       </div>
-      <div style="position:absolute; bottom:0; left:0; right:0; background:rgba(0,0,0,0.7); font-size:0.7rem; color:#fff; padding:3px 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-        ${escapeHtml(item.title)}
-      </div>
-    </div>
-  `).join("");
+    `;
+  }).join("");
 }
 
 // ==========================================================================
@@ -2903,16 +4871,39 @@ function buildCleanExportConfig(syncInputsFirst = true) {
           ? Math.min(...sizesArr.map(sz => sz.price))
           : (Number(item.price) || 0);
 
+        const isWeight = item.pricingType === "weight" && Number(item.pricePerKg || item.price) > 0;
+        const weightPart = isWeight
+          ? {
+              pricingType: "weight",
+              weightUnit: "kg",
+              pricePerKg: Number(item.pricePerKg || item.price),
+              defaultWeight: Number(item.defaultWeight) > 0 ? Number(item.defaultWeight) : 0.5,
+              weightStep: Number(item.weightStep) > 0 ? Number(item.weightStep) : 0.25,
+              weightPresets: (Array.isArray(item.weightPresets) && item.weightPresets.length ? item.weightPresets : [0.25, 0.5, 0.75, 1]).map(Number).filter(n => n > 0)
+            }
+          : { pricingType: "unit" };
+
+        const itemPriceOut = isWeight ? weightPart.pricePerKg : basePrice;
+        const origOut = Number(item.originalPrice) > itemPriceOut ? Number(item.originalPrice) : 0;
+        const addonsOut = Array.isArray(item.addons)
+          ? item.addons.filter(a => a && a.name).map(a => ({ name: String(a.name).trim(), price: Math.max(0, Number(a.price) || 0) }))
+          : [];
+
         return {
           id: item.id,
           name: (item.name || "").trim(),
           nameEn: (item.nameEn || "").trim(),
+          isManualNameEn: Boolean(isItemNameEnManual(item)),
           category: item.category || "all",
-          price: basePrice,
-          hasSizes,
-          sizes: sizesArr,
+          price: itemPriceOut,
+          ...(origOut ? { originalPrice: origOut } : {}),
+          ...(addonsOut.length ? { addons: addonsOut } : {}),
+          ...weightPart,
+          hasSizes: isWeight ? false : hasSizes,
+          sizes: isWeight ? [] : sizesArr,
           calories: Number(item.calories) || 0,
           prepTime: (item.prepTime || "10-15 دقيقة").trim(),
+          isManualPrepTime: Boolean(isItemPrepTimeManual(item)),
           image: (item.image || "").trim(),
           description: (item.description || "").trim(),
           tags: Array.isArray(item.tags) ? [...item.tags] : [],
@@ -2940,6 +4931,7 @@ function buildCleanExportConfig(syncInputsFirst = true) {
       nameEn: cleanNameEn,
       tagline: cleanTagline,
       description: cleanDescription,
+      imageFolder: typeof getActiveImageFolder === "function" ? getActiveImageFolder() : (r.imageFolder || "default-menu"),
       currency: (r.currency || "ج.م").trim(),
       currencyFull: (r.currencyFull || "جنيه مصري").trim(),
       logo: {
@@ -3132,7 +5124,24 @@ async function syncProjectFilesToDisk({ backupEntry = null, showFeedback = false
     syncedFiles.push(`BederPOS Backup web/${backupEntry.filename}`);
   }
 
-  // 4. تحديث ملف system-features.md تلقائياً
+  // 4. مزامنة ملفات الصور المحلية المحفوظة في الكاش إلى مجلد pic/<اسم_القسم>/ على القرص
+  try {
+    const activeFolder = getActiveImageFolder();
+    const history = getImageHistoryList();
+    let writtenPics = 0;
+    for (const entry of history) {
+      if (entry && entry.url && entry.url.startsWith(`pic/${activeFolder}/`)) {
+        const dataUrl = entry.previewDataUrl || getLocalPicCache(entry.url);
+        if (dataUrl && dataUrl.startsWith("data:image")) {
+          const ok = await persistImageToFolderDiskIfLinked(entry.url, dataUrl);
+          if (ok) writtenPics++;
+        }
+      }
+    }
+    if (writtenPics > 0) syncedFiles.push(`pic/${activeFolder}/ (${writtenPics} صور)`);
+  } catch (e) {}
+
+  // 5. تحديث ملف system-features.md تلقائياً
   if (typeof generateSystemFeaturesDocMarkdown === "function") {
     const docMd = generateSystemFeaturesDocMarkdown();
     await writeTextFileToDir(projectDirHandle, ["system-features.md"], docMd);
@@ -3468,7 +5477,7 @@ function generateSystemFeaturesDocMarkdown() {
   return `# دليل ومواصفات مميزات النظام الشاملة (BederPOS Smart Menu System Features) 👑
 
 **تاريخ آخر تحديث وتوليد:** ${new Date().toLocaleString('ar-EG')}
-**إصدار المنظومة:** v2.6 Enterprise Edition
+**إصدار المنظومة:** v3.2 Enterprise Edition
 
 ---
 
@@ -3477,10 +5486,14 @@ function generateSystemFeaturesDocMarkdown() {
 2. **محرك المظهر الموحد والـ 16 قالباً المتناسق (16 Unified Light & Dark Themes)**
 3. **محرك استيراد وتصدير الإكسل الذكي (Resilient Excel & CSV Engine)**
 4. **تجربة اختيار الأحجام الفورية للعميل (Direct 1-Click Fast Sizes UX)**
-5. **لوحة التحكم الإدارية ونظام الـ POS المتكامل (Admin Dashboard)**
-6. **واجهة المنيو التفاعلية للموبايل (Mobile-First Web Menu)**
-7. **مركز النسخ الاحتياطي التلقائي (BederPOS Auto Backup Engine)**
-8. **أرشيف ومكتبة الصور وضغط Canvas التلقائي (Client-Side Media Manager)**
+5. **مركز النسخ الاحتياطي التلقائي (BederPOS Auto Backup Engine)**
+6. **نظام أقسام ومجلدات الصور لكل مطعم (\`pic/<اسم_القسم>/\`) والبحث الذكي بالـ AI**
+7. **التحديث الجماعي لأوقات التجهيز التلقائية مع الاستثناء الصارم للإدخال اليدوي**
+8. **المزامنة التلقائية لهوية المطعم وملفات المشروع (\`config.js\`, \`index.html\`, \`pic/\`, \`system-features.md\`)**
+9. **نظام البيع بالوزن (كيلو / جرام) للعميل ولوحة التحكم (v3.1)**
+10. **التوليد التلقائي للأسماء الإنجليزية (\`nameEn\`) والتوليد الجماعي للصور بالـ AI (v3.1)**
+11. **إخفاء زر الإدارة وحماية \`admin.html\` بكلمة مرور + تنبيهات الحفظ المحلي (v3.1)**
+12. **أزرار الدفع بتفويض الأحداث + فحص سلامة الأزرار + الخصومات + الإضافات والملاحظات + حفظ بيانات العميل + إدارة الطلبات (v3.2)**
 
 ---
 
@@ -3534,31 +5547,69 @@ function generateSystemFeaturesDocMarkdown() {
 ---
 
 ## 5. 🛡️ مركز النسخ الاحتياطي التلقائي (BederPOS Auto Backup)
-- حفظ نسخ احتياطية تلقائية بصيغة JSON بعد كل عملية حفظ أو تعديل أو استيراد.
+- حفظ نسخ احتياطية تلقائية بصيغة JSON بعد كل عملية حفظ أو تعديل أو استيراد أو تحديث جماعي لأوقات التجهيز.
 - مجلد مخصص داخل المشروع باسم \`BederPOS Backup web/\`.
 - تسجيل دقيق لتاريخ ووقت النسخ باللغة العربية مع إمكانية التنزيل والاستعادة بنقرة واحدة.
 
 ---
 
-## 6. 🖼️ أرشيف الصور وضغط Canvas الذكي
-- رفع الصور من الكمبيوتر مباشرة لصور الأصناف والأقسام والشعار.
-- ضغط تلقائي وفوري للصور عبر Canvas بأبعاد مثالية وجودة عالية لمنع استهلاك مساحة التخزين وحماية سرعة المنيو.
-- أرشيف وسائط كامل لحفظ الصور وإعادة استخدامها بنقرة واحدة.
+## 6. 📁🤖 نظام أقسام ومجلدات الصور لكل مطعم (\`pic/<اسم_القسم>/\`) والبحث الذكي بالـ AI
+- **قسم صور مستقل لكل مطعم أو عميل**: إمكانية إنشاء واختيار قسم الصور النشط داخل \`admin.html\` (مع اقتراح تلقائي من اسم المطعم مثل \`el-khal\`) وحفظ مسار الصور في بيانات الأصناف و\`config.js\` بالصيغة المنظمة \`pic/<اسم_القسم>/<اسم_الملف>\`.
+- **عزل سجل الصور وأولوية المطابقة بالقسم**: سجل الصور (\`bederpos_image_history\`) مصنّف حسب قسم المطعم؛ عند إضافة صنف بدون صورة يدوية يعطي المحرك الأولوية الأولى للبحث داخل **قسم المطعم النشط** قبل البحث في الأقسام الأخرى أو التوليد بالذكاء الاصطناعي، مع إشعار واضح وأزرار فورية لإعادة التوليد بالـ AI أو الاستبدال أو التنزيل للمجلد.
+- **حفظ محلي منظم + دعم المعاينة الفورية في \`index.html\`**: عند ربط مجلد المشروع يتم حفظ ملفات الصور فعلياً داخل \`pic/<اسم_القسم>/\` على القرص تلقائياً، كما يتوفر زر تنزيل منظم لكل صورة مع ذاكرة معاينة فورية (\`bederpos_local_pic_cache\`) تضمن عرض الصور بسلاسة في \`index.html\` و\`admin.html\`.
 
 ---
 
-## 7. 🔄 المزامنة التلقائية لهوية المطعم وملفات المشروع (Auto Metadata & Project Sync)
+## 7. ⏱️ التحديث الجماعي لأوقات التجهيز التلقائية (مع استثناء الإدخال اليدوي)
+- **تقدير وقت التجهيز بالـ AI (\`estimatePrepTimeWithAI\`)**: عند ترك وقت التجهيز فارغاً يُقدّر النظام الوقت المناسب بالدقائق تلقائياً بناءً على نوع الصنف وحجمه.
+- **زر التحديث الجماعي في شاشة الأصناف (\`bulkUpdateAutoPrepTimes\`)**: يحدّث بضغطة زر واحدة أوقات التجهيز لكافة الأصناف الفارغة أو التلقائية/الافتراضية فقط.
+- **شرط الاستثناء الصارم للإدخال اليدوي (\`isManualPrepTime\`)**: أي صنف قام المستخدم بكتابة أو تعديل وقت تجهيزه يدوياً يُميّز بشارة \`يدوي ✍️\` ويُستثنى تماماً دون أي تغيير، مع عرض ملخص فوري يوضح عدد الأصناف المُحدَّثة تلقائياً وعدد الأصناف اليدوية المستثناة، وحفظ نسخة احتياطية وتحديث التوثيق تلقائياً.
+
+---
+
+## 8. 🔄 المزامنة التلقائية لهوية المطعم وملفات المشروع (Auto Metadata & Project Sync)
 - **تحديث ديناميكي تلقائي لصفحة \`index.html\`**: تحديث \`<title>\` و \`<meta name="description">\` ووسوم المشاركة (\`og:title\`, \`og:description\`, \`og:image\`, \`twitter:*\`) وأيقونة الموقع (\`favicon\` و \`apple-touch-icon\`) فورياً من \`config.js\` أو \`localStorage\` بدون أي نصوص ثابتة لمطاعم سابقة.
-- **مزامنة لحظية بين التبويبات**: أي حفظ في لوحة التحكم يحدّث صفحة المنيو المفتوحة في أي تبويب آخر تلقائياً عبر \`storage\` event.
-- **تصدير نظيف ومكتمل**: دالة \`buildCleanExportConfig()\` تضمن خلو ملف \`config.js\` المُصدَّر من أي بقايا لمطعم سابق وتحديث حقوق النشر تلقائياً عند تغيير اسم المطعم.
-- **الربط المباشر مع مجلد المشروع (File System Access API)**: عند ربط مجلد المشروع يتم تحديث \`config.js\` و \`js/config.js\` و \`index.html\` وكتابة النسخة الاحتياطية داخل \`BederPOS Backup web/\` وتحديث \`system-features.md\` تلقائياً على القرص.
+- **تصدير نظيف ومكتمل**: دالة \`buildCleanExportConfig()\` تُصدّر \`restaurant.imageFolder\` و \`item.isManualPrepTime\` ومسارات \`pic/<اسم_القسم>/<اسم_الملف>\` بدقة تامة.
+- **الربط المباشر مع مجلد المشروع (File System Access API)**: عند ربط مجلد المشروع يتم تحديث \`config.js\` و \`js/config.js\` و \`index.html\` وملفات الصور داخل \`pic/<اسم_القسم>/\` والنسخ الاحتياطي داخل \`BederPOS Backup web/\` وتحديث \`system-features.md\` تلقائياً على القرص.
+
+---
+
+## 9. ⚖️ نظام البيع بالوزن (كيلو / جرام) — v3.1
+- **في لوحة التحكم (\`admin.html\`)**: مفتاح تفعيل البيع بالوزن للصنف مع تحديد سعر الكيلو، الوزن الافتراضي، خطوة الزيادة، والأوزان المقترحة الجاهزة.
+- **في شاشة العميل (\`index.html\` و \`app.js\`)**: نافذة اختيار وزن تفاعلية تعرض الأوزان الجاهزة للضغط السريع (ربع كيلو، نص كيلو، تلت أرباع كيلو، كيلو...) مع إدخال يدوي بالـ **كيلو أو الجرام**، وحساب السعر والإجمالي تلقائياً، وإضافة الوزن وسعر الكيلو في السلة ورسالة واتساب.
+
+---
+
+## 10. 🌐🖼️ التوليد التلقائي للأسماء الإنجليزية والصور بالـ AI — v3.1
+- **توليد \`nameEn\` تلقائياً (\`aiTranslateDishName\`)**: عند ترك الاسم الإنجليزي فارغاً يولّده النظام تلقائياً مع إمكانية التعديل اليدوي وحمايته بعلامة \`isManualNameEn\`.
+- **زر التوليد الجماعي للأسماء الإنجليزية**: يملأ الأسماء الفارغة أو التلقائية فقط ويستثني الأسماء المدخلة يدوياً مع عرض ملخص فوري.
+- **زر التوليد الجماعي لصور الـ AI للأصناف بدون صورة**: يبحث في أرشيف الصور أولاً (بأولوية القسم النشط) ثم يولّد بالـ AI ويحفظ في \`pic/<اسم_القسم>/\` مع تخطي الأصناف التي لديها صور.
+
+---
+
+## 11. 🔒 إخفاء لوحة التحكم وحمايتها بكلمة مرور + تنبيهات الإدارة — v3.1
+- **إخفاء زر لوحة التحكم من \`index.html\`**: لا يظهر رابط الإدارة للعملاء إلا بإضافة المعامل السري \`?admin=bederpos\` لرابط المنيو.
+- **شاشة قفل بكلمة مرور في \`admin.html\`**: لا تظهر أي أدوات إدارة قبل إدخال كلمة المرور (مع إعداد كلمة المرور عند أول استخدام وتخزينها مشفّرة في \`bederpos_admin_pass_hash\`).
+- **تنبيهات واضحة للمدير**: توضيح أن التعديلات في المتصفح تُحفظ محلياً فقط (\`localStorage\`) لحين تصدير \`config.js\` ورفعه للاستضافة أو ربط مجلد المشروع، وأن \`admin.html\` خاصة بالمدير فقط.
+
+---
+
+## 12. 🩺🛒 تحديثات v3.2 (الدفع، فحص الأزرار، الخصومات، الإضافات، الطلبات)
+- **إصلاح أزرار طريقة الدفع**: تفويض أحداث موثوق (\`.closest(".payment-method-btn")\`) مع تمييز النشط، وتمرير الاختيار إلى رسالة واتساب.
+- **فحص سلامة الأزرار (\`runButtonHealthCheck\`)**: فحص تلقائي لجميع الأزرار وعرض تقرير بالعدد الإجمالي، السليم، والمشاكل مع نسخ احتياطي وتوثيق تلقائي.
+- **الخصومات على الأصناف (\`originalPrice\`)**: عرض السعر الجديد بجانب السعر القديم مشطوباً (مثل \`100 بدل 120\`) وحساب السلة بالسعر الفعلي.
+- **الإضافات الاختيارية وملاحظات الصنف والفاتورة**: اختيار إضافات مدفوعة وملاحظات خاصة بالصنف، وحقل \`ملاحظة على الفاتورة\` قبل إرسال واتساب.
+- **حفظ بيانات العميل محلياً**: حفظ الاسم، الهاتف، العنوان، وطريقة الدفع المفضلة في \`bederpos_customer_profile\`.
+- **إدارة الطلبات ومتابعة الحالة**: شاشة متابعة للعميل، وتبويب \`إدارة الطلبات\` للمدير لتأكيد الاستلام أو رفض الطلب مع سبب الرفض.
 
 ---
 
 ## 📈 إحصائيات النظام الحالية:
 - **المطعم الحالي:** ${appConfig?.restaurant?.name || "اسم المطعم"}
+- **قسم الصور النشط:** \`pic/${typeof getActiveImageFolder === "function" ? getActiveImageFolder() : "default-menu"}/\`
 - **عدد الأقسام النشطة:** ${categoriesCount}
 - **إجمالي الأصناف المتاحة:** ${itemsCount}
+- **عدد الصور المحفوظة في الأرشيف الذكي:** ${getImageHistoryList().length}
 - **القالب النشط حالياً:** ${activeTheme.name}
 `;
 }
@@ -3610,7 +5661,129 @@ function createDefaultConfigSkeleton() {
 }
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initAdmin);
+  document.addEventListener("DOMContentLoaded", bootAdminWithLockGate);
 } else {
-  initAdmin();
+  bootAdminWithLockGate();
 }
+
+// ==========================================================================
+// v3.2 — فحص سلامة الأزرار (Button Health Check) + إدارة الطلبات للمدير
+// ==========================================================================
+window.runButtonHealthCheck = async function() {
+  const els = Array.from(document.querySelectorAll("button, a.btn-admin"));
+  let okCount = 0;
+  const issues = [];
+
+  els.forEach((el, idx) => {
+    const label = (el.textContent || el.getAttribute("title") || el.getAttribute("aria-label") || el.id || ("زر #" + (idx + 1))).replace(/\s+/g, " ").trim().slice(0, 60);
+    const cs = window.getComputedStyle(el);
+    const hasAction = Boolean(
+      el.getAttribute("onclick") ||
+      el.getAttribute("data-tab") ||
+      el.type === "submit" ||
+      (el.tagName === "A" && el.getAttribute("href")) ||
+      el.id === "mobileNavToggle"
+    );
+    const reasons = [];
+    if (el.disabled) reasons.push("معطّل (disabled)");
+    if (cs && cs.pointerEvents === "none") reasons.push("pointer-events: none");
+    if (!hasAction) reasons.push("بدون حدث click أو رابط");
+    if (reasons.length) issues.push({ id: el.id || ("btn-" + (idx + 1)), label, reason: reasons.join("، ") });
+    else okCount++;
+  });
+
+  const banner = document.getElementById("buttonHealthReportBanner");
+  if (banner) {
+    banner.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap;">
+        <div>
+          <div style="font-weight:800; color:#7dd3fc; font-size:0.95rem;"><i class="fa-solid fa-stethoscope"></i> تقرير فحص سلامة الأزرار</div>
+          <div style="font-size:0.85rem; color:#f8fafc; margin-top:0.3rem; display:flex; gap:1rem; flex-wrap:wrap;">
+            <span>إجمالي الأزرار المفحوصة: <strong>${els.length}</strong></span>
+            <span>تعمل بدون مشاكل: <strong style="color:#34d399;">${okCount}</strong></span>
+            <span>توجد بها مشاكل: <strong style="color:${issues.length ? '#f87171' : '#34d399'};">${issues.length}</strong></span>
+          </div>
+          ${issues.length ? `<ul style="margin:0.5rem 0 0; padding-right:1.2rem; font-size:0.8rem; color:#fca5a5;">${issues.map(i => `<li><strong>${escapeHtml(i.label)}</strong> (${escapeHtml(i.id)}): ${escapeHtml(i.reason)}</li>`).join("")}</ul>` : ""}
+        </div>
+        <button type="button" class="btn-icon" onclick="document.getElementById('buttonHealthReportBanner').style.display='none'" title="إغلاق" style="width:28px; height:28px;"><i class="fa-solid fa-xmark"></i></button>
+      </div>`;
+    banner.style.display = "block";
+  }
+
+  createAutoBackup(`فحص سلامة الأزرار (${okCount}/${els.length} سليم)`, true);
+  if (projectDirHandle && typeof writeTextFileToDir === "function") {
+    try { await writeTextFileToDir(projectDirHandle, ["system-features.md"], generateSystemFeaturesDocMarkdown()); } catch (e) {}
+  }
+  showToast(`🩺 تم فحص ${els.length} زر: ${okCount} سليم • ${issues.length} به مشكلة`, issues.length ? "info" : "success", 5500);
+  return { total: els.length, ok: okCount, issues };
+};
+
+window.renderOrdersTab = function() {
+  const container = document.getElementById("adminOrdersContainer");
+  const badge = document.getElementById("ordersPendingBadge");
+  let orders = [];
+  try { orders = JSON.parse(localStorage.getItem("bederpos_orders_list") || "[]"); } catch (e) {}
+  const pendingCount = orders.filter(o => o.status === "pending").length;
+  if (badge) badge.textContent = pendingCount;
+  if (!container) return;
+
+  if (!orders.length) {
+    container.innerHTML = `<div class="admin-card" style="text-align:center; padding:2.5rem; color:var(--text-muted);"><i class="fa-solid fa-clipboard-list" style="font-size:2.2rem; margin-bottom:0.5rem;"></i><p>لا توجد طلبات مسجلة حتى الآن.</p></div>`;
+    return;
+  }
+
+  const currency = (appConfig?.restaurant?.currency) || "ج.م";
+  container.innerHTML = orders.map(o => {
+    const stLabel = o.status === "confirmed" ? "مؤكد الاستلام ✅" : (o.status === "rejected" ? "مرفوض ❌" : "قيد الانتظار ⏳");
+    const stColor = o.status === "confirmed" ? "#34d399" : (o.status === "rejected" ? "#f87171" : "#fbbf24");
+    return `
+      <div class="admin-card" style="padding:1rem 1.25rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.5rem;">
+          <strong style="color:#fff;">${escapeHtml(o.id)} — ${escapeHtml(o.customerName || "عميل")}</strong>
+          <span style="font-weight:800; color:${stColor};">${stLabel}</span>
+        </div>
+        <div style="font-size:0.83rem; color:var(--text-secondary); margin-bottom:0.4rem;">
+          ${o.customerPhone ? `📱 ${escapeHtml(o.customerPhone)} • ` : ""}${o.address ? `📍 ${escapeHtml(o.address)} • ` : ""}💳 ${escapeHtml(o.paymentMethod || "")} • 💰 <strong>${Number(o.total || 0).toFixed(2)} ${currency}</strong>
+        </div>
+        <div style="font-size:0.85rem; color:#f8fafc; margin-bottom:0.4rem;">
+          ${(o.items || []).map(i => `${escapeHtml(i.name)}${i.sizeName ? ` (${escapeHtml(i.sizeName)})` : ""} ×${i.quantity}`).join("، ")}
+        </div>
+        ${o.invoiceNote ? `<div style="font-size:0.8rem; color:#fde68a; margin-bottom:0.4rem;">📝 ملاحظة الفاتورة: ${escapeHtml(o.invoiceNote)}</div>` : ""}
+        ${o.status === "rejected" && o.rejectionReason ? `<div style="font-size:0.82rem; color:#fca5a5; margin-bottom:0.5rem;">سبب الرفض: ${escapeHtml(o.rejectionReason)}</div>` : ""}
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.5rem;">
+          <button type="button" class="btn-admin btn-success" onclick="confirmOrderStatus('${escapeHtml(o.id)}')"><i class="fa-solid fa-check"></i> تأكيد الاستلام</button>
+          <button type="button" class="btn-admin btn-outline-danger" onclick="rejectOrderWithReason('${escapeHtml(o.id)}')"><i class="fa-solid fa-xmark"></i> رفض الطلب</button>
+        </div>
+      </div>`;
+  }).join("");
+};
+
+window.confirmOrderStatus = function(orderId) {
+  let orders = [];
+  try { orders = JSON.parse(localStorage.getItem("bederpos_orders_list") || "[]"); } catch (e) {}
+  const target = orders.find(o => o.id === orderId);
+  if (!target) return;
+  target.status = "confirmed";
+  target.rejectionReason = "";
+  localStorage.setItem("bederpos_orders_list", JSON.stringify(orders));
+  createAutoBackup(`تأكيد استلام الطلب ${orderId}`, true);
+  renderOrdersTab();
+  showToast(`✅ تم تأكيد استلام الطلب ${orderId}`, "success");
+};
+
+window.rejectOrderWithReason = function(orderId) {
+  const reason = prompt("اكتب سبب رفض الطلب (سيظهر للعميل):");
+  if (reason === null) return;
+  const cleanReason = reason.trim();
+  if (!cleanReason) { showToast("يرجى كتابة سبب الرفض أولاً", "error"); return; }
+  let orders = [];
+  try { orders = JSON.parse(localStorage.getItem("bederpos_orders_list") || "[]"); } catch (e) {}
+  const target = orders.find(o => o.id === orderId);
+  if (!target) return;
+  target.status = "rejected";
+  target.rejectionReason = cleanReason;
+  localStorage.setItem("bederpos_orders_list", JSON.stringify(orders));
+  createAutoBackup(`رفض الطلب ${orderId}: ${cleanReason}`, true);
+  renderOrdersTab();
+  showToast(`❌ تم رفض الطلب ${orderId} وحفظ السبب`, "info");
+};
